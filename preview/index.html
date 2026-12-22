@@ -1,0 +1,1708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MSRIT Study Planner</title>
+  <style>
+    :root {
+      /* Apple HIG luminance hierarchy — zero neon, zero gradient soup */
+      --canvas: #f5f5f7;
+      --surface: #ffffff;
+      --surface-muted: #f2f2f4;
+      --surface-hover: rgba(0, 0, 0, 0.035);
+      --surface-press: rgba(0, 0, 0, 0.06);
+      --label: #1d1d1f;
+      --label-secondary: #6e6e73;
+      --label-tertiary: #8e8e93;
+      --separator: rgba(0, 0, 0, 0.075);
+      --separator-strong: rgba(0, 0, 0, 0.12);
+      --toolbar: rgba(245, 245, 247, 0.78);
+      --thumb: #ffffff;
+      --seg-track: rgba(118, 118, 128, 0.12);
+
+      /* Restrained system tints */
+      --blue: #0071e3;
+      --blue-tint: rgba(0, 113, 227, 0.1);
+      --green: #248a3d;
+      --green-bar: #34c759;
+      --green-tint: rgba(52, 199, 89, 0.12);
+      --orange: #b25000;
+      --orange-bar: #ff9500;
+      --orange-tint: rgba(255, 149, 0, 0.13);
+      --red: #d70015;
+      --red-tint: rgba(255, 59, 48, 0.1);
+      --purple: #6e3fb5;
+      --purple-bar: #af52de;
+      --indigo: #5856d6;
+      --teal: #00778f;
+
+      /* Whisper-soft optical shadows */
+      --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.03), 0 0 0 1px var(--separator);
+      --shadow-thumb: 0 1px 3px rgba(0, 0, 0, 0.08), 0 0 0 0.5px rgba(0, 0, 0, 0.04);
+      --shadow-pin: 0 2px 8px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(0, 0, 0, 0.05);
+      --shadow-sheet: 0 28px 64px rgba(0, 0, 0, 0.2), 0 0 0 1px rgba(0, 0, 0, 0.06);
+
+      /* Concentric radii */
+      --r-card: 20px;
+      --r-control: 11px;
+      --r-inner: 10px;
+      --r-pill: 999px;
+
+      /* Emil / Apple motion curves */
+      --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+    }
+
+    html.dark {
+      --canvas: #000000;
+      --surface: #1c1c1e;
+      --surface-muted: #2c2c2e;
+      --surface-hover: rgba(255, 255, 255, 0.06);
+      --surface-press: rgba(255, 255, 255, 0.1);
+      --label: #f5f5f7;
+      --label-secondary: #a1a1a6;
+      --label-tertiary: #8e8e93;
+      --separator: rgba(255, 255, 255, 0.1);
+      --separator-strong: rgba(255, 255, 255, 0.16);
+      --toolbar: rgba(16, 16, 18, 0.78);
+      --thumb: #3a3a3c;
+      --seg-track: rgba(118, 118, 128, 0.24);
+
+      --blue: #2997ff;
+      --blue-tint: rgba(41, 151, 255, 0.16);
+      --green: #30d158;
+      --green-bar: #30d158;
+      --green-tint: rgba(48, 209, 88, 0.16);
+      --orange: #ff9f0a;
+      --orange-bar: #ff9f0a;
+      --orange-tint: rgba(255, 159, 10, 0.16);
+      --red: #ff453a;
+      --red-tint: rgba(255, 69, 58, 0.16);
+      --purple: #bf5af2;
+      --purple-bar: #bf5af2;
+      --indigo: #5e5ce6;
+      --teal: #40c8e0;
+
+      --shadow-card: 0 0 0 1px var(--separator);
+      --shadow-thumb: 0 1px 4px rgba(0, 0, 0, 0.45);
+      --shadow-pin: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.12);
+      --shadow-sheet: 0 32px 72px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.14);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--canvas);
+      color: var(--label);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Architectural subtle top luminance only — zero rainbow blur orbs */
+    .canvas-sheen {
+      position: fixed;
+      inset: 0 0 auto 0;
+      height: 360px;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 100%);
+      pointer-events: none;
+      z-index: -1;
+    }
+    html.dark .canvas-sheen {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.035) 0%, rgba(255, 255, 255, 0) 100%);
+    }
+
+    .tabular { font-variant-numeric: tabular-nums; }
+
+    /* Sticky Apple-style translucent toolbar */
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--toolbar);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      border-bottom: 1px solid var(--separator);
+    }
+    .toolbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      height: 56px;
+      padding: 0 24px;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      justify-self: start;
+      user-select: none;
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: var(--label);
+      color: var(--canvas);
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: -0.04em;
+    }
+    .brand-name {
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      white-space: nowrap;
+    }
+    .brand-term {
+      font-size: 12px;
+      color: var(--label-tertiary);
+      font-weight: 450;
+      white-space: nowrap;
+    }
+
+    /* Segmented control with physically sliding thumb */
+    .seg-control {
+      position: relative;
+      display: inline-grid;
+      grid-auto-flow: column;
+      grid-auto-columns: 1fr;
+      padding: 3px;
+      border-radius: 11px;
+      background: var(--seg-track);
+      justify-self: center;
+    }
+    .seg-thumb {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      height: calc(100% - 6px);
+      border-radius: 8px;
+      background: var(--thumb);
+      box-shadow: var(--shadow-thumb);
+      transition: transform 280ms var(--ease-sheet), width 280ms var(--ease-sheet);
+      will-change: transform, width;
+      pointer-events: none;
+    }
+    .seg-btn {
+      position: relative;
+      z-index: 1;
+      border: 0;
+      background: transparent;
+      color: var(--label-secondary);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 520;
+      letter-spacing: -0.005em;
+      padding: 5.5px 13px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 180ms ease;
+    }
+    .seg-btn:hover { color: var(--label); }
+    .seg-btn.active { color: var(--label); font-weight: 600; }
+
+    .toolbar-actions {
+      justify-self: end;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .icon-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 999px;
+      border: 0;
+      background: transparent;
+      color: var(--label-secondary);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: background 150ms ease, color 150ms ease, transform 120ms var(--ease-out);
+    }
+    .icon-btn:hover { background: var(--surface-hover); color: var(--label); }
+    .icon-btn:active { transform: scale(0.92); }
+
+    .mobile-seg-wrap {
+      display: none;
+      overflow-x: auto;
+      padding: 0 16px 10px;
+      scrollbar-width: none;
+    }
+    .mobile-seg-wrap::-webkit-scrollbar { display: none; }
+
+    /* Main Workspace Container */
+    main {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 24px 56px;
+    }
+
+    /* Native Apple Page Title Header (replaces AI-slop dismissible banner) */
+    .page-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+    .page-title {
+      margin: 0;
+      font-size: clamp(26px, 3vw, 32px);
+      font-weight: 640;
+      letter-spacing: -0.032em;
+      line-height: 1.12;
+    }
+    .page-sub {
+      margin: 5px 0 0;
+      font-size: 14px;
+      color: var(--label-secondary);
+      letter-spacing: -0.008em;
+    }
+
+    /* Choreographed entrance animation (GPU-only) */
+    @keyframes enter {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .stagger > * {
+      animation: enter 320ms var(--ease-out) both;
+    }
+    .stagger > *:nth-child(2) { animation-delay: 40ms; }
+    .stagger > *:nth-child(3) { animation-delay: 75ms; }
+    .stagger > *:nth-child(4) { animation-delay: 110ms; }
+
+    /* Surfaces — zero nested borders */
+    .surface {
+      background: var(--surface);
+      border-radius: var(--r-card);
+      padding: 22px;
+      box-shadow: var(--shadow-card);
+    }
+    .surface-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .section-title {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 620;
+      letter-spacing: -0.015em;
+    }
+    .section-meta {
+      font-size: 12px;
+      color: var(--label-tertiary);
+      font-weight: 500;
+    }
+
+    /* Purposeful asymmetric layouts */
+    .stack { display: flex; flex-direction: column; gap: 18px; }
+    .row-hero { display: grid; grid-template-columns: 1.15fr 1fr; gap: 18px; }
+    .row-work { display: grid; grid-template-columns: 1.45fr 1fr; gap: 18px; align-items: start; }
+    .row-even { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .row-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+    .row-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+
+    /* Readiness Hero */
+    .readiness-body {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .ring-wrap {
+      position: relative;
+      width: 116px;
+      height: 116px;
+      flex-shrink: 0;
+    }
+    .ring-wrap svg { width: 116px; height: 116px; transform: rotate(-90deg); }
+    .ring-track { stroke: var(--seg-track); }
+    .ring-progress {
+      stroke: var(--blue);
+      transition: stroke-dashoffset 650ms var(--ease-out);
+    }
+    .ring-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+    .ring-num {
+      font-size: 28px;
+      font-weight: 650;
+      letter-spacing: -0.035em;
+      line-height: 1;
+    }
+    .ring-lbl {
+      font-size: 11px;
+      color: var(--label-tertiary);
+      margin-top: 3px;
+    }
+    .readiness-copy {
+      flex: 1;
+      min-width: 0;
+    }
+    .readiness-next {
+      font-size: 13px;
+      color: var(--label-secondary);
+      margin: 0 0 12px;
+      line-height: 1.48;
+    }
+    .readiness-next strong { color: var(--label); font-weight: 600; }
+
+    /* Hairline 2×2 metric cluster (NO nested bordered boxes!) */
+    .metric-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+    }
+    .metric-cell {
+      padding: 14px 16px;
+    }
+    .metric-cell:nth-child(odd) { padding-left: 0; border-right: 1px solid var(--separator); }
+    .metric-cell:nth-child(even) { padding-right: 0; }
+    .metric-cell:nth-child(-n+2) { padding-top: 2px; border-bottom: 1px solid var(--separator); }
+    .metric-cell:nth-child(n+3) { padding-bottom: 2px; }
+    .metric-label {
+      font-size: 12px;
+      color: var(--label-secondary);
+      margin: 0;
+    }
+    .metric-value {
+      font-size: 24px;
+      font-weight: 620;
+      letter-spacing: -0.03em;
+      margin: 3px 0 0;
+      line-height: 1.15;
+    }
+    .metric-sub {
+      font-size: 11.5px;
+      color: var(--label-tertiary);
+      margin: 2px 0 0;
+    }
+
+    /* Buttons */
+    .btn {
+      border: 0;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 560;
+      letter-spacing: -0.005em;
+      padding: 9px 15px;
+      border-radius: var(--r-control);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: transform 120ms var(--ease-out), opacity 150ms ease, background 150ms ease;
+    }
+    .btn:active { transform: scale(0.968); }
+    .btn:disabled { opacity: 0.4; cursor: default; transform: none; }
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-primary:hover:not(:disabled) { opacity: 0.9; }
+    .btn-tonal { background: var(--surface-muted); color: var(--label); }
+    .btn-tonal:hover:not(:disabled) { background: var(--surface-press); }
+    .btn-ghost { background: transparent; color: var(--blue); padding: 6px 8px; }
+    .btn-ghost:hover { background: var(--blue-tint); }
+    .btn-sm { font-size: 12.5px; padding: 7px 12px; border-radius: 9px; }
+
+    /* Minimal inline status tag */
+    .status-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11.5px;
+      font-weight: 550;
+      padding: 3px 8.5px;
+      border-radius: var(--r-pill);
+      white-space: nowrap;
+    }
+    .tag-green { background: var(--green-tint); color: var(--green); }
+    .tag-blue { background: var(--blue-tint); color: var(--blue); }
+    .tag-orange { background: var(--orange-tint); color: var(--orange); }
+    .tag-red { background: var(--red-tint); color: var(--red); }
+    .tag-neutral { background: var(--surface-muted); color: var(--label-secondary); }
+
+    /* Form Controls */
+    .input, .select, .textarea {
+      border: 0;
+      background: var(--surface-muted);
+      color: var(--label);
+      border-radius: var(--r-inner);
+      padding: 9px 12px;
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+      transition: box-shadow 150ms ease, background 150ms ease;
+    }
+    .input:focus, .select:focus, .textarea:focus {
+      box-shadow: 0 0 0 2.5px var(--blue-tint), 0 0 0 1px var(--blue);
+    }
+    .textarea { width: 100%; resize: vertical; min-height: 78px; line-height: 1.5; }
+    .select option { background: var(--surface); color: var(--label); }
+
+    /* Reminders-style hairline list (no heavy nested boxes!) */
+    .list { display: flex; flex-direction: column; }
+    .list-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 4px;
+      border-bottom: 1px solid var(--separator);
+      transition: background 140ms ease;
+    }
+    .list-row:last-child { border-bottom: 0; }
+    .list-row-btn {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font-family: inherit;
+      padding: 0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .check-ring {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 1.6px solid var(--separator-strong);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      color: #fff;
+      transition: background 180ms var(--ease-out), border-color 180ms ease, transform 140ms var(--ease-out);
+    }
+    .list-row-btn:active .check-ring { transform: scale(0.86); }
+    .check-ring.done { background: var(--green-bar); border-color: var(--green-bar); }
+    .check-ring svg { opacity: 0; transform: scale(0.6); transition: opacity 160ms ease, transform 180ms var(--ease-out); }
+    .check-ring.done svg { opacity: 1; transform: scale(1); }
+
+    .row-title {
+      font-size: 13.5px;
+      font-weight: 500;
+      letter-spacing: -0.008em;
+      margin: 0;
+      transition: color 180ms ease;
+    }
+    .row-title.done { color: var(--label-tertiary); text-decoration: line-through; text-decoration-color: var(--separator-strong); }
+    .row-meta {
+      font-size: 11.5px;
+      color: var(--label-tertiary);
+      margin-top: 2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .row-del {
+      border: 0;
+      background: transparent;
+      color: var(--label-tertiary);
+      padding: 6px;
+      border-radius: 8px;
+      cursor: pointer;
+      opacity: 0;
+      transition: opacity 140ms ease, background 140ms ease, color 140ms ease;
+    }
+    .list-row:hover .row-del, .list-row:focus-within .row-del { opacity: 1; }
+    .row-del:hover { background: var(--red-tint); color: var(--red); }
+
+    /* Native Apple Sliders */
+    .slider-row { margin-top: 14px; }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 12.5px;
+      margin-bottom: 6px;
+    }
+    .slider-head span:first-child { color: var(--label-secondary); }
+    .slider-head span:last-child { font-weight: 600; }
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--seg-track);
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2), 0 0 0 0.5px rgba(0, 0, 0, 0.08);
+      cursor: pointer;
+      transition: transform 140ms var(--ease-out);
+    }
+    input[type="range"]::-webkit-slider-thumb:active { transform: scale(1.12); }
+
+    .sim-summary {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--separator);
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .sim-kpi-lbl { font-size: 11.5px; color: var(--label-tertiary); margin: 0; }
+    .sim-kpi-val { font-size: 24px; font-weight: 640; letter-spacing: -0.03em; margin: 3px 0 0; }
+
+    /* Progress Bars (GPU scaleX!) */
+    .prog-track {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--seg-track);
+      overflow: hidden;
+    }
+    .prog-fill {
+      height: 100%;
+      width: 100%;
+      border-radius: 999px;
+      transform-origin: left center;
+      transition: transform 520ms var(--ease-out);
+    }
+
+    /* Chat */
+    .chat-log {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 210px;
+      overflow-y: auto;
+      margin: 12px 0;
+      padding-right: 2px;
+    }
+    .msg {
+      max-width: 84%;
+      padding: 9px 13px;
+      border-radius: 16px;
+      font-size: 13px;
+      line-height: 1.44;
+      animation: enter 220ms var(--ease-out) both;
+    }
+    .msg-bot {
+      align-self: flex-start;
+      background: var(--surface-muted);
+      color: var(--label);
+      border-bottom-left-radius: 5px;
+    }
+    .msg-user {
+      align-self: flex-end;
+      background: var(--blue);
+      color: #fff;
+      border-bottom-right-radius: 5px;
+    }
+    .prompt-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .chip {
+      border: 0;
+      background: var(--surface-muted);
+      color: var(--label-secondary);
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 140ms ease, color 140ms ease, transform 120ms ease;
+    }
+    .chip:hover { background: var(--surface-press); color: var(--label); }
+    .chip:active { transform: scale(0.96); }
+
+    /* Bullet list for Smart Notes */
+    .note-bullets {
+      list-style: none;
+      padding: 0;
+      margin: 12px 0 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .note-bullets li {
+      font-size: 13px;
+      line-height: 1.45;
+      color: var(--label-secondary);
+      padding: 8px 0 8px 14px;
+      border-bottom: 1px solid var(--separator);
+      position: relative;
+    }
+    .note-bullets li:last-child { border-bottom: 0; padding-bottom: 0; }
+    .note-bullets li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 15px;
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--label-tertiary);
+    }
+
+    /* GPU-friendly CSS Grid Accordion */
+    .acc {
+      background: var(--surface);
+      border-radius: var(--r-card);
+      box-shadow: var(--shadow-card);
+      overflow: hidden;
+    }
+    .acc + .acc { margin-top: 12px; }
+    .acc-trigger {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font-family: inherit;
+      padding: 18px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      text-align: left;
+      cursor: pointer;
+      transition: background 140ms ease;
+    }
+    .acc-trigger:hover { background: var(--surface-hover); }
+    .acc-chevron {
+      color: var(--label-tertiary);
+      transition: transform 240ms var(--ease-sheet);
+      display: grid;
+      place-items: center;
+    }
+    .acc.open .acc-chevron { transform: rotate(180deg); color: var(--label); }
+    .acc-panel {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 280ms var(--ease-sheet);
+    }
+    .acc.open .acc-panel { grid-template-rows: 1fr; }
+    .acc-inner { overflow: hidden; }
+    .acc-content {
+      padding: 0 22px 14px;
+      border-top: 1px solid var(--separator);
+    }
+
+    /* Campus Map — calm architectural vector look */
+    .map-layout { display: grid; grid-template-columns: 1.55fr 1fr; gap: 22px; align-items: stretch; }
+    .map-canvas {
+      position: relative;
+      min-height: 330px;
+      border-radius: 16px;
+      background: #e9eef3;
+      overflow: hidden;
+    }
+    html.dark .map-canvas { background: #14171a; }
+    .map-pin {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      border: 0;
+      background: var(--surface);
+      color: var(--label);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: 0.01em;
+      padding: 7px 11px;
+      border-radius: 10px;
+      box-shadow: var(--shadow-pin);
+      cursor: pointer;
+      transition: transform 180ms var(--ease-sheet), background 160ms ease, color 160ms ease;
+    }
+    .map-pin:hover { transform: translate(-50%, -50%) scale(1.06); }
+    .map-pin.active {
+      background: var(--blue);
+      color: #fff;
+      box-shadow: 0 0 0 5px var(--blue-tint), 0 6px 18px rgba(0, 113, 227, 0.3);
+      z-index: 2;
+      transform: translate(-50%, -50%) scale(1.04);
+    }
+
+    /* Bar Chart (GPU scaleY!) */
+    .chart-bars {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+      height: 196px;
+      margin-top: 18px;
+      position: relative;
+    }
+    .chart-col {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      height: 100%;
+      justify-content: flex-end;
+    }
+    .chart-track {
+      width: 100%;
+      max-width: 44px;
+      height: 140px;
+      border-radius: 9px;
+      background: var(--surface-muted);
+      overflow: hidden;
+      display: flex;
+      align-items: flex-end;
+    }
+    .chart-fill {
+      width: 100%;
+      height: 100%;
+      border-radius: 9px;
+      transform-origin: bottom center;
+      transition: transform 560ms var(--ease-out);
+    }
+    .chart-val { font-size: 11px; font-weight: 550; color: var(--label-secondary); }
+    .chart-day { font-size: 11.5px; color: var(--label-tertiary); }
+
+    /* Sheet Modal (Apple-style spring reveal) */
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(0, 0, 0, 0.4);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 220ms ease;
+    }
+    .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+    .sheet {
+      width: 100%;
+      max-width: 520px;
+      background: var(--surface);
+      border-radius: 22px;
+      box-shadow: var(--shadow-sheet);
+      overflow: hidden;
+      transform: translateY(12px) scale(0.975);
+      transition: transform 280ms var(--ease-sheet);
+    }
+    .sheet-backdrop.open .sheet { transform: translateY(0) scale(1); }
+    .sheet-head {
+      padding: 18px 22px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--separator);
+    }
+    .sheet-body { padding: 22px; }
+    .opt {
+      width: 100%;
+      border: 1px solid var(--separator);
+      background: var(--surface);
+      color: var(--label);
+      font-family: inherit;
+      font-size: 13.5px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      transition: background 140ms ease, border-color 140ms ease, transform 120ms ease;
+    }
+    .opt:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--separator-strong); }
+    .opt:active:not(:disabled) { transform: scale(0.99); }
+    .opt.correct { border-color: var(--green-bar); background: var(--green-tint); color: var(--green); font-weight: 560; }
+    .opt.wrong { border-color: var(--red); background: var(--red-tint); color: var(--red); font-weight: 560; }
+    .opt.dim { opacity: 0.48; }
+
+    /* Quiet footer */
+    footer {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 16px 24px 36px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--label-tertiary);
+      border-top: 1px solid var(--separator);
+    }
+
+    /* Responsive placement */
+    @media (max-width: 960px) {
+      .toolbar-inner { grid-template-columns: auto 1fr; }
+      .seg-control.desktop-only { display: none; }
+      .mobile-seg-wrap { display: block; }
+      .row-hero, .row-work, .map-layout { grid-template-columns: 1fr; }
+      .row-4 { grid-template-columns: repeat(2, 1fr); }
+      .row-5 { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+      main { padding: 20px 16px 40px; }
+      .toolbar-inner { padding: 0 16px; }
+      .brand-term { display: none; }
+      .row-even { grid-template-columns: 1fr; }
+      .readiness-body { flex-direction: column; align-items: flex-start; gap: 16px; }
+      .row-del { opacity: 1; }
+    }
+
+    /* Respect reduced motion preferences */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="canvas-sheen" aria-hidden="true"></div>
+
+  <header class="toolbar">
+    <div class="toolbar-inner">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">M</div>
+        <span class="brand-name">Study Planner</span>
+        <span class="brand-term">MSRIT · Sem III</span>
+      </div>
+
+      <nav class="seg-control desktop-only" id="desktopNav" aria-label="Workspace sections">
+        <div class="seg-thumb" id="segThumb"></div>
+      </nav>
+
+      <div class="toolbar-actions">
+        <button class="icon-btn" id="themeBtn" aria-label="Toggle appearance" title="Toggle appearance"></button>
+      </div>
+    </div>
+    <div class="mobile-seg-wrap">
+      <nav class="seg-control" id="mobileNav" aria-label="Workspace sections"></nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="page-header" id="pageHeader"></div>
+    <div id="viewRoot"></div>
+  </main>
+
+  <footer>
+    <span>MSRIT Study Planner · Semester III CSE</span>
+    <span>Local preview · Data stored in browser</span>
+  </footer>
+
+  <!-- Quiz Sheet Modal -->
+  <div class="sheet-backdrop" id="quizModal" role="dialog" aria-modal="true" aria-labelledby="qzTitle">
+    <div class="sheet">
+      <div class="sheet-head">
+        <div>
+          <p class="section-meta" id="qzEyebrow" style="margin:0 0 2px;color:var(--blue)"></p>
+          <h2 class="section-title" id="qzTitle" style="font-size:17px"></h2>
+        </div>
+        <button class="icon-btn" id="qzClose" aria-label="Close quiz"></button>
+      </div>
+      <div class="prog-track" style="border-radius:0;height:3px">
+        <div class="prog-fill" id="qzProg" style="background:var(--blue);transform:scaleX(0)"></div>
+      </div>
+      <div class="sheet-body" id="qzBody"></div>
+    </div>
+  </div>
+
+  <script>
+    // Uniform 1.75px-stroke inline SVG icons (zero emojis anywhere)
+    const ICON = {
+      sun: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`,
+      moon: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>`,
+      check: `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`,
+      x: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`,
+      trash: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>`,
+      chev: `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`,
+      arrow: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg>`,
+      plus: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>`,
+      send: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>`,
+      clock: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`,
+      play: `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
+      award: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>`,
+    };
+
+    const SUBJECTS = [
+      { id: "dsa", code: "CS31", name: "Data Structures & Applications", shortName: "DSA", credits: 4, color: "#0071e3", attendance: 92, cie1: 27, cie2: 26, examDate: "Jan 12" },
+      { id: "os", code: "CS32", name: "Operating Systems", shortName: "OS", credits: 4, color: "#5856d6", attendance: 86, cie1: 24, cie2: 25, examDate: "Jan 15" },
+      { id: "dbms", code: "CS33", name: "Database Management Systems", shortName: "DBMS", credits: 4, color: "#248a3d", attendance: 89, cie1: 26, cie2: 28, examDate: "Jan 18" },
+      { id: "cn", code: "CS34", name: "Computer Networks", shortName: "CN", credits: 3, color: "#b25000", attendance: 81, cie1: 22, cie2: 24, examDate: "Jan 21" },
+      { id: "dm", code: "MA35", name: "Discrete Mathematical Structures", shortName: "DMS", credits: 3, color: "#6e3fb5", attendance: 94, cie1: 28, cie2: 27, examDate: "Jan 24" },
+    ];
+
+    const DEFAULT_TASKS = [
+      { id: "t1", title: "Revise AVL tree rotations and balancing cases", subjectCode: "CS31", durationMins: 45, priority: "high", completed: false, dueLabel: "Today, 6:00 PM" },
+      { id: "t2", title: "Solve 5 Banker's Algorithm deadlock problems", subjectCode: "CS32", durationMins: 40, priority: "high", completed: false, dueLabel: "Today, 8:00 PM" },
+      { id: "t3", title: "Normalize e-commerce schema to BCNF", subjectCode: "CS33", durationMins: 35, priority: "medium", completed: true, dueLabel: "Completed" },
+      { id: "t4", title: "Practice IPv4 subnetting and CIDR blocks", subjectCode: "CS34", durationMins: 30, priority: "medium", completed: false, dueLabel: "Tomorrow" },
+      { id: "t5", title: "Review graph isomorphism and Eulerian paths", subjectCode: "MA35", durationMins: 25, priority: "low", completed: true, dueLabel: "Completed" },
+    ];
+
+    const DEFAULT_CHECKLIST = [
+      { id: "c1", subjectId: "dsa", mod: 1, title: "Asymptotic Notation & Recurrences", mins: 45, completed: true },
+      { id: "c2", subjectId: "dsa", mod: 2, title: "Stacks, Queues & Expression Evaluation", mins: 50, completed: true },
+      { id: "c3", subjectId: "dsa", mod: 3, title: "Linked Lists & Sparse Matrices", mins: 60, completed: true },
+      { id: "c4", subjectId: "dsa", mod: 4, title: "Binary Search Trees & AVL Rotations", mins: 75, completed: false },
+      { id: "c5", subjectId: "dsa", mod: 5, title: "Graphs, BFS/DFS & Hashing", mins: 80, completed: false },
+      { id: "c6", subjectId: "os", mod: 1, title: "System Calls & OS Architecture", mins: 40, completed: true },
+      { id: "c7", subjectId: "os", mod: 2, title: "CPU Scheduling Algorithms", mins: 60, completed: true },
+      { id: "c8", subjectId: "os", mod: 3, title: "Process Synchronization & Semaphores", mins: 70, completed: false },
+      { id: "c9", subjectId: "os", mod: 4, title: "Deadlocks & Banker's Algorithm", mins: 55, completed: false },
+      { id: "c10", subjectId: "os", mod: 5, title: "Paging, TLB & Virtual Memory", mins: 65, completed: false },
+      { id: "c11", subjectId: "dbms", mod: 1, title: "ER Modeling & Relational Algebra", mins: 50, completed: true },
+      { id: "c12", subjectId: "dbms", mod: 2, title: "SQL Joins, Views & Subqueries", mins: 60, completed: true },
+      { id: "c13", subjectId: "dbms", mod: 3, title: "Functional Dependencies & BCNF", mins: 65, completed: true },
+      { id: "c14", subjectId: "dbms", mod: 4, title: "Transactions, ACID & Concurrency", mins: 70, completed: false },
+      { id: "c15", subjectId: "dbms", mod: 5, title: "B+ Trees & Indexing Strategies", mins: 55, completed: false },
+      { id: "c16", subjectId: "cn", mod: 1, title: "OSI vs TCP/IP Reference Models", mins: 40, completed: true },
+      { id: "c17", subjectId: "cn", mod: 2, title: "Error Detection, CRC & Sliding Window", mins: 60, completed: false },
+      { id: "c18", subjectId: "cn", mod: 3, title: "IPv4 Subnetting, OSPF & BGP", mins: 75, completed: false },
+      { id: "c19", subjectId: "cn", mod: 4, title: "TCP Congestion Control & UDP", mins: 55, completed: false },
+      { id: "c20", subjectId: "dm", mod: 1, title: "Propositional & Predicate Logic", mins: 45, completed: true },
+      { id: "c21", subjectId: "dm", mod: 2, title: "Relations, Posets & Hasse Diagrams", mins: 50, completed: true },
+      { id: "c22", subjectId: "dm", mod: 3, title: "Recurrence Relations & Generating Functions", mins: 65, completed: false },
+      { id: "c23", subjectId: "dm", mod: 4, title: "Graph Theory & Planar Coloring", mins: 55, completed: true },
+    ];
+
+    const QUIZZES = [
+      {
+        id: "q-dsa-1", subjectCode: "CS31", title: "Trees, Heaps & Asymptotics", difficulty: "Medium", durationMins: 10,
+        questions: [
+          { q: "Worst-case search time complexity in a balanced AVL tree with n nodes?", opts: ["O(1)", "O(log n)", "O(n)", "O(n log n)"], ans: 1, exp: "AVL trees maintain height balance in {-1, 0, 1}, bounding height to O(log n)." },
+          { q: "Which BST traversal outputs keys in sorted ascending order?", opts: ["Preorder", "Postorder", "Inorder", "Level-order"], ans: 2, exp: "Inorder visits left subtree, root, then right subtree." },
+          { q: "Building a binary heap bottom-up from an unsorted array takes:", opts: ["O(log n)", "O(n)", "O(n log n)", "O(n²)"], ans: 1, exp: "Floyd's heapify runs in linear O(n) time." },
+          { q: "Which data structure powers Breadth-First Search (BFS)?", opts: ["Stack", "Queue", "Priority Queue", "Disjoint Set"], ans: 1, exp: "BFS uses a FIFO queue to explore level by level." },
+        ]
+      },
+      {
+        id: "q-os-1", subjectCode: "CS32", title: "Scheduling & Deadlocks", difficulty: "Hard", durationMins: 12,
+        questions: [
+          { q: "Which is NOT one of Coffman's necessary deadlock conditions?", opts: ["Mutual Exclusion", "Hold and Wait", "Preemption", "Circular Wait"], ans: 2, exp: "Deadlock requires NO preemption." },
+          { q: "Which scheduler minimizes average waiting time for known bursts?", opts: ["FCFS", "Shortest Job First (SJF)", "Round Robin", "Priority"], ans: 1, exp: "SJF is provably optimal for average waiting time." },
+          { q: "Belady's Anomaly can occur in which page replacement policy?", opts: ["LRU", "Optimal", "FIFO", "LFU"], ans: 2, exp: "FIFO lacks the stack property, so more frames can raise page faults." },
+        ]
+      },
+      {
+        id: "q-dbms-1", subjectCode: "CS33", title: "Normalization & ACID", difficulty: "Easy", durationMins: 8,
+        questions: [
+          { q: "A relation is in BCNF if for every non-trivial FD X → Y:", opts: ["Y is prime", "X is a superkey", "X has 1 attribute", "No partial deps"], ans: 1, exp: "Every determinant X must be a superkey in BCNF." },
+          { q: "Which ACID property keeps committed data safe after a crash?", opts: ["Atomicity", "Consistency", "Isolation", "Durability"], ans: 3, exp: "Durability persists commits via WAL/redo logging." },
+          { q: "Most relational engines implement indexes using:", opts: ["Trie", "B+ Tree", "Adjacency List", "Skip Graph"], ans: 1, exp: "B+ trees minimize disk I/O and link leaf pages for range scans." },
+        ]
+      },
+      {
+        id: "q-cn-1", subjectCode: "CS34", title: "TCP/IP & Subnetting Sprint", difficulty: "Medium", durationMins: 10,
+        questions: [
+          { q: "Usable host addresses in a /26 IPv4 subnet?", opts: ["30", "62", "64", "126"], ans: 1, exp: "6 host bits yield 2^6 − 2 = 62 usable hosts." },
+          { q: "Flags set in the second packet of TCP's 3-way handshake?", opts: ["SYN", "ACK", "SYN + ACK", "FIN + ACK"], ans: 2, exp: "Server responds with SYN-ACK." },
+          { q: "Which OSI layer handles IP addressing and routing?", opts: ["Data Link", "Network", "Transport", "Session"], ans: 1, exp: "Layer 3 (Network) handles logical addressing and routing." },
+        ]
+      },
+    ];
+
+    const WEEKLY = [
+      { day: "Mon", hours: 3.5, target: 4 },
+      { day: "Tue", hours: 4.8, target: 4 },
+      { day: "Wed", hours: 2.9, target: 4 },
+      { day: "Thu", hours: 5.2, target: 4 },
+      { day: "Fri", hours: 4.1, target: 4 },
+      { day: "Sat", hours: 6.0, target: 5 },
+      { day: "Sun", hours: 3.8, target: 4 },
+    ];
+
+    const BUILDINGS = [
+      { id: "apex", name: "Apex Block", code: "APX", category: "Admin", x: 22, y: 30, desc: "Main administrative hub housing the Principal's office, examination cell, and seminar halls.", hours: "8:30 AM – 5:30 PM", tags: ["Exam Section", "Board Room", "Admissions"] },
+      { id: "des", name: "DES Hi-Tech Block", code: "DES", category: "Academic", x: 52, y: 26, desc: "CSE and ISE lecture halls, computing labs, and innovation spaces with high-speed Wi-Fi.", hours: "8:00 AM – 7:00 PM", tags: ["CSE Labs", "Smart Rooms", "Project Space"] },
+      { id: "lhc", name: "Lecture Hall Complex", code: "LHC", category: "Academic", x: 78, y: 36, desc: "Tiered lecture halls designed for core classes, guest talks, and CIE review sessions.", hours: "8:00 AM – 6:30 PM", tags: ["Tiered Halls", "AV Booths", "Quiet Halls"] },
+      { id: "library", name: "Silver Jubilee Library", code: "LIB", category: "Library", x: 38, y: 58, desc: "Multi-floor central library with digital journals, silent study pods, and past question banks.", hours: "8:00 AM – 10:00 PM", tags: ["Silent Zone", "IEEE / ACM", "Group Pods"] },
+      { id: "esb", name: "Engineering Science Block", code: "ESB", category: "Academic", x: 68, y: 66, desc: "Mathematics, Physics, and foundational labs along with faculty consultation rooms.", hours: "8:30 AM – 5:30 PM", tags: ["Math Dept", "Physics Lab", "Seminar Hall"] },
+      { id: "canteen", name: "Gokul Canteen", code: "CAF", category: "Dining", x: 18, y: 72, desc: "Student spot for South Indian breakfast, filter coffee, and short study breaks.", hours: "7:30 AM – 7:30 PM", tags: ["Filter Coffee", "Quick Meals", "Outdoor Seating"] },
+    ];
+
+    const TABS = [
+      { key: "overview", label: "Overview", title: "Overview", sub: "CIE readiness, today's priorities, and score planning." },
+      { key: "planner", label: "Planner", title: "Planner", sub: "Organize focus tasks, condense lecture notes, and ask quick questions." },
+      { key: "checklist", label: "Syllabus", title: "Syllabus", sub: "Track module completion across Semester III courses." },
+      { key: "tests", label: "Tests", title: "Practice Tests", sub: "Short timed drills with immediate explanations." },
+      { key: "analytics", label: "Analytics", title: "Analytics", sub: "Weekly study consistency, quiz accuracy, and internal scores." },
+      { key: "campus", label: "Campus", title: "Campus Map", sub: "MSRIT Mathikere buildings, hours, and study spots." },
+    ];
+
+    const load = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
+    const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    const state = {
+      tab: "overview",
+      dark: load("msrit-theme-dark", false),
+      tasks: load("msrit-tasks", DEFAULT_TASKS),
+      checklist: load("msrit-checklist", DEFAULT_CHECKLIST),
+      results: load("msrit-quiz-results", [
+        { quizId: "q-dbms-1", score: 3, total: 3, at: "2 days ago" },
+        { quizId: "q-dsa-1", score: 3, total: 4, at: "Yesterday" },
+      ]),
+      openSubject: "dsa",
+      testFilter: "All",
+      selectedBuilding: "des",
+      sim: { cie1: 25, cie2: 26, target: 85 },
+      chat: [{ role: "bot", text: "Ask for a 2-hour revision split, AVL vs Red-Black comparison, or Banker's Algorithm tip." }],
+      notes: "AVL trees are self-balancing binary search trees where the height difference between left and right subtrees is at most 1.\nFour rotation types restore balance: LL, RR, LR, and RL.\nSearch, insert, and delete operations run in O(log n) worst-case time.",
+      summary: [
+        "Self-balancing BST keeping height balance factor in {-1, 0, 1}.",
+        "Restores balance using LL, RR, LR, or RL rotations.",
+        "Guarantees O(log n) worst-case search, insert, and delete."
+      ],
+      quiz: null, qIdx: 0, qPicked: null, qScore: 0, qDone: false,
+    };
+
+    const applyTheme = () => {
+      document.documentElement.classList.toggle("dark", state.dark);
+      document.getElementById("themeBtn").innerHTML = state.dark ? ICON.sun : ICON.moon;
+    };
+
+    const aiReply = (text) => {
+      const q = text.toLowerCase();
+      if (q.includes("avl") || q.includes("tree")) return "AVL trees are strictly balanced (height diff ≤ 1), giving slightly faster lookups. Red-Black trees allow slightly taller paths for fewer rotations during writes.";
+      if (q.includes("banker") || q.includes("deadlock")) return "Compute Need = Max − Allocation. Repeatedly pick a process with Need ≤ Available, let it finish, and add its Allocation back to Available.";
+      if (q.includes("plan") || q.includes("cie") || q.includes("revision")) return "2-hour block: 35 min recall on weak modules, 10 min break, 45 min past problems, 20 min quiz drill, 10 min error review.";
+      if (q.includes("bcnf") || q.includes("dbms") || q.includes("acid")) return "For every non-trivial FD X → Y where X is not a superkey, decompose into (X ∪ Y) and (R − (Y − X)).";
+      return "Prioritize active recall on your lowest-completion module in Syllabus, then verify with a short drill in Tests.";
+    };
+
+    function buildNavOnce() {
+      const dNav = document.getElementById("desktopNav");
+      const mNav = document.getElementById("mobileNav");
+      const btns = TABS.map(t => `<button class="seg-btn" data-tab="${t.key}">${t.label}</button>`).join("");
+      dNav.insertAdjacentHTML("beforeend", btns);
+      mNav.innerHTML = btns;
+      document.querySelectorAll("[data-tab]").forEach(btn => {
+        btn.onclick = () => {
+          if (state.tab === btn.dataset.tab) return;
+          state.tab = btn.dataset.tab;
+          updateNavThumb();
+          renderView();
+        };
+      });
+      window.addEventListener("resize", () => updateNavThumb(false));
+    }
+
+    function updateNavThumb(animate = true) {
+      document.querySelectorAll("[data-tab]").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tab === state.tab);
+      });
+      const dNav = document.getElementById("desktopNav");
+      const active = dNav.querySelector(`.seg-btn[data-tab="${state.tab}"]`);
+      const thumb = document.getElementById("segThumb");
+      if (!active || !thumb) return;
+      if (!animate) thumb.style.transition = "none";
+      thumb.style.width = `${active.offsetWidth}px`;
+      thumb.style.transform = `translateX(${active.offsetLeft - 3}px)`;
+      if (!animate) requestAnimationFrame(() => { thumb.style.transition = ""; });
+    }
+
+    function renderHeader() {
+      const meta = TABS.find(t => t.key === state.tab);
+      const rightAction = state.tab === "overview"
+        ? `<button class="btn btn-primary btn-sm" id="hdrQuizBtn">${ICON.play}<span>Quick Quiz</span></button>`
+        : "";
+      document.getElementById("pageHeader").innerHTML = `
+        <div>
+          <h1 class="page-title">${meta.title}</h1>
+          <p class="page-sub">${meta.sub}</p>
+        </div>
+        ${rightAction}`;
+      const hBtn = document.getElementById("hdrQuizBtn");
+      if (hBtn) hBtn.onclick = () => openQuiz(QUIZZES[0]);
+    }
+
+    function plannerHTML(compact) {
+      const list = compact ? state.tasks.slice(0, 5) : state.tasks;
+      const left = state.tasks.filter(t => !t.completed).length;
+      const prioDot = { high: "#ff3b30", medium: "#ff9500", low: "#34c759" };
+      return `
+        <section class="surface">
+          <div class="surface-head">
+            <h2 class="section-title">Today's Queue</h2>
+            <span class="section-meta tabular">${left} remaining</span>
+          </div>
+          <form id="taskForm" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+            <input class="input" id="taskInput" placeholder="New study task…" style="flex:1;min-width:170px" />
+            <select class="select" id="taskSub">${SUBJECTS.map(s => `<option value="${s.code}">${s.code}</option>`).join("")}</select>
+            <select class="select" id="taskPrio"><option value="high">High</option><option value="medium" selected>Medium</option><option value="low">Low</option></select>
+            <button type="submit" class="btn btn-tonal btn-sm">${ICON.plus}<span>Add</span></button>
+          </form>
+          <div class="list">
+            ${list.map(t => `
+              <div class="list-row">
+                <button class="list-row-btn" data-toggle-task="${t.id}">
+                  <span class="check-ring ${t.completed ? "done" : ""}">${ICON.check}</span>
+                  <div style="min-width:0;flex:1">
+                    <p class="row-title ${t.completed ? "done" : ""}">${esc(t.title)}</p>
+                    <div class="row-meta tabular">
+                      <span class="status-dot" style="background:${prioDot[t.priority]}" title="${t.priority} priority"></span>
+                      <span>${t.subjectCode}</span>
+                      <span>${t.durationMins} min</span>
+                      <span>${t.dueLabel}</span>
+                    </div>
+                  </div>
+                </button>
+                <button class="row-del" data-del-task="${t.id}" aria-label="Delete task">${ICON.trash}</button>
+              </div>
+            `).join("")}
+          </div>
+        </section>`;
+    }
+
+    function simHTML() {
+      const { cie1, cie2, target } = state.sim;
+      const internal = Math.round(((cie1 + cie2) / 60) * 50);
+      const need = Math.max(0, (target - internal) * 2);
+      const ok = need <= 100 && target - internal <= 50;
+      return `
+        <section class="surface">
+          <div class="surface-head">
+            <h2 class="section-title">Score Simulator</h2>
+            <span class="section-meta">CIE → SEE</span>
+          </div>
+          <div class="slider-row" style="margin-top:0">
+            <div class="slider-head"><span>CIE 1</span><span class="tabular" id="sC1v">${cie1} / 30</span></div>
+            <input type="range" min="0" max="30" value="${cie1}" id="sC1" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>CIE 2</span><span class="tabular" id="sC2v">${cie2} / 30</span></div>
+            <input type="range" min="0" max="30" value="${cie2}" id="sC2" />
+          </div>
+          <div class="slider-row">
+            <div class="slider-head"><span>Target Final</span><span class="tabular" id="sTv">${target} / 100</span></div>
+            <input type="range" min="50" max="100" value="${target}" id="sT" />
+          </div>
+          <div class="sim-summary">
+            <div>
+              <p class="sim-kpi-lbl">Internal (scaled)</p>
+              <p class="sim-kpi-val tabular" id="sInt">${internal}<span style="font-size:13px;color:var(--label-tertiary);font-weight:450"> / 50</span></p>
+            </div>
+            <div style="text-align:right">
+              <p class="sim-kpi-lbl">Required SEE</p>
+              <p class="sim-kpi-val tabular" id="sNeed" style="color:${ok ? "var(--green)" : "var(--red)"}">${ok ? need : "Unreachable"}</p>
+            </div>
+          </div>
+        </section>`;
+    }
+
+    function notesHTML() {
+      return `
+        <section class="surface">
+          <div class="surface-head">
+            <h2 class="section-title">Quick Notes</h2>
+            <span class="section-meta">Key points</span>
+          </div>
+          <textarea class="textarea" id="notesInput" rows="3">${esc(state.notes)}</textarea>
+          <div style="display:flex;justify-content:flex-end;margin-top:10px">
+            <button class="btn btn-tonal btn-sm" id="sumBtn">Extract Points</button>
+          </div>
+          <ul class="note-bullets">
+            ${state.summary.map(s => `<li>${esc(s)}</li>`).join("")}
+          </ul>
+        </section>`;
+    }
+
+    function assistantHTML() {
+      return `
+        <section class="surface">
+          <div class="surface-head">
+            <h2 class="section-title">Study Assistant</h2>
+            <span class="section-meta">Offline guide</span>
+          </div>
+          <div class="prompt-strip">
+            ${["2-hour CIE plan", "AVL vs Red-Black", "Banker's tip"].map(p => `<button class="chip" data-prompt="${p}">${p}</button>`).join("")}
+          </div>
+          <div class="chat-log" id="chatBox">
+            ${state.chat.map(m => `<div class="msg ${m.role === "user" ? "msg-user" : "msg-bot"}">${esc(m.text)}</div>`).join("")}
+          </div>
+          <form id="chatForm" style="display:flex;gap:8px">
+            <input class="input" id="chatInput" placeholder="Ask about DSA, OS, DBMS…" style="flex:1" />
+            <button type="submit" class="btn btn-primary btn-sm" aria-label="Send">${ICON.send}</button>
+          </form>
+        </section>`;
+    }
+
+    function bindShared() {
+      const tf = document.getElementById("taskForm");
+      if (tf) tf.onsubmit = (e) => {
+        e.preventDefault();
+        const title = document.getElementById("taskInput").value.trim();
+        if (!title) return;
+        state.tasks.unshift({
+          id: "t-" + Date.now(), title,
+          subjectCode: document.getElementById("taskSub").value,
+          priority: document.getElementById("taskPrio").value,
+          durationMins: 35, completed: false, dueLabel: "Today"
+        });
+        save("msrit-tasks", state.tasks); renderView();
+      };
+      document.querySelectorAll("[data-toggle-task]").forEach(b => b.onclick = () => {
+        const t = state.tasks.find(x => x.id === b.dataset.toggleTask);
+        if (t) t.completed = !t.completed;
+        save("msrit-tasks", state.tasks); renderView();
+      });
+      document.querySelectorAll("[data-del-task]").forEach(b => b.onclick = () => {
+        state.tasks = state.tasks.filter(x => x.id !== b.dataset.delTask);
+        save("msrit-tasks", state.tasks); renderView();
+      });
+
+      const updateSim = () => {
+        state.sim.cie1 = +document.getElementById("sC1").value;
+        state.sim.cie2 = +document.getElementById("sC2").value;
+        state.sim.target = +document.getElementById("sT").value;
+        document.getElementById("sC1v").textContent = `${state.sim.cie1} / 30`;
+        document.getElementById("sC2v").textContent = `${state.sim.cie2} / 30`;
+        document.getElementById("sTv").textContent = `${state.sim.target} / 100`;
+        const internal = Math.round(((state.sim.cie1 + state.sim.cie2) / 60) * 50);
+        const need = Math.max(0, (state.sim.target - internal) * 2);
+        const ok = need <= 100 && state.sim.target - internal <= 50;
+        document.getElementById("sInt").innerHTML = `${internal}<span style="font-size:13px;color:var(--label-tertiary);font-weight:450"> / 50</span>`;
+        const nEl = document.getElementById("sNeed");
+        nEl.textContent = ok ? need : "Unreachable";
+        nEl.style.color = ok ? "var(--green)" : "var(--red)";
+      };
+      ["sC1", "sC2", "sT"].forEach(id => { const el = document.getElementById(id); if (el) el.oninput = updateSim; });
+
+      const sendChat = (text) => {
+        if (!text.trim()) return;
+        state.chat.push({ role: "user", text }, { role: "bot", text: aiReply(text) });
+        renderView();
+        const box = document.getElementById("chatBox");
+        if (box) box.scrollTop = box.scrollHeight;
+      };
+      const cf = document.getElementById("chatForm");
+      if (cf) cf.onsubmit = (e) => { e.preventDefault(); sendChat(document.getElementById("chatInput").value); };
+      document.querySelectorAll("[data-prompt]").forEach(b => b.onclick = () => sendChat(b.dataset.prompt));
+
+      const sb = document.getElementById("sumBtn");
+      if (sb) sb.onclick = () => {
+        state.notes = document.getElementById("notesInput").value;
+        const pts = state.notes.split(/[.!?\n]+/).map(s => s.trim()).filter(s => s.length > 10).slice(0, 4);
+        state.summary = pts.length ? pts : ["Enter a few sentences of lecture notes to summarize."];
+        renderView();
+      };
+    }
+
+    function openQuiz(quiz) {
+      state.quiz = quiz; state.qIdx = 0; state.qPicked = null; state.qScore = 0; state.qDone = false;
+      document.getElementById("quizModal").classList.add("open");
+      renderQuiz();
+    }
+
+    function renderQuiz() {
+      const qz = state.quiz; if (!qz) return;
+      document.getElementById("qzEyebrow").textContent = `${qz.subjectCode} · ${qz.difficulty}`;
+      document.getElementById("qzTitle").textContent = qz.title;
+      const frac = (state.qIdx + (state.qDone ? 1 : 0)) / qz.questions.length;
+      document.getElementById("qzProg").style.transform = `scaleX(${frac})`;
+      const body = document.getElementById("qzBody");
+
+      if (state.qDone) {
+        const acc = Math.round((state.qScore / qz.questions.length) * 100);
+        body.innerHTML = `
+          <div style="text-align:center;padding:16px 0">
+            <div style="width:52px;height:52px;border-radius:16px;background:var(--green-tint);color:var(--green);display:grid;place-items:center;margin:0 auto 14px">${ICON.award}</div>
+            <h3 class="tabular" style="margin:0;font-size:26px;font-weight:640;letter-spacing:-0.03em">${state.qScore} / ${qz.questions.length}</h3>
+            <p class="tabular" style="margin:6px 0 22px;font-size:13.5px;color:var(--label-secondary)">${acc}% accuracy — recorded in Analytics.</p>
+            <button class="btn btn-primary" id="qzDoneBtn">Done</button>
+          </div>`;
+        document.getElementById("qzDoneBtn").onclick = () => {
+          document.getElementById("quizModal").classList.remove("open");
+          renderView();
+        };
+        return;
+      }
+
+      const item = qz.questions[state.qIdx];
+      body.innerHTML = `
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--label-tertiary);margin-bottom:12px" class="tabular">
+          <span>Question ${state.qIdx + 1} of ${qz.questions.length}</span>
+          <span style="display:inline-flex;align-items:center;gap:4px">${ICON.clock}${qz.durationMins} min</span>
+        </div>
+        <h3 style="margin:0 0 16px;font-size:16px;font-weight:580;line-height:1.42;letter-spacing:-0.015em">${esc(item.q)}</h3>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          ${item.opts.map((o, i) => {
+            let cls = "";
+            if (state.qPicked !== null) {
+              if (i === item.ans) cls = "correct";
+              else if (i === state.qPicked) cls = "wrong";
+              else cls = "dim";
+            }
+            return `<button class="opt ${cls}" data-opt="${i}" ${state.qPicked !== null ? "disabled" : ""}><span>${esc(o)}</span><span>${cls === "correct" ? ICON.check : cls === "wrong" ? ICON.x : ""}</span></button>`;
+          }).join("")}
+        </div>
+        ${state.qPicked !== null ? `<div style="margin-top:14px;padding:11px 13px;border-radius:11px;background:var(--surface-muted);font-size:12.5px;line-height:1.48;color:var(--label-secondary)"><strong style="color:var(--label)">Explanation: </strong>${esc(item.exp)}</div>` : ""}
+        <div style="display:flex;justify-content:flex-end;margin-top:18px">
+          <button class="btn btn-primary" id="qzNextBtn" ${state.qPicked === null ? "disabled" : ""}>${state.qIdx + 1 < qz.questions.length ? "Next Question" : "Finish"}</button>
+        </div>`;
+
+      body.querySelectorAll("[data-opt]").forEach(btn => btn.onclick = () => {
+        if (state.qPicked !== null) return;
+        state.qPicked = +btn.dataset.opt;
+        if (state.qPicked === item.ans) state.qScore++;
+        renderQuiz();
+      });
+      document.getElementById("qzNextBtn").onclick = () => {
+        if (state.qIdx + 1 < qz.questions.length) { state.qIdx++; state.qPicked = null; }
+        else {
+          state.qDone = true;
+          state.results.unshift({ quizId: qz.id, score: state.qScore, total: qz.questions.length, at: "Just now" });
+          save("msrit-quiz-results", state.results);
+        }
+        renderQuiz();
+      };
+    }
+
+    function renderView() {
+      renderHeader();
+      const root = document.getElementById("viewRoot");
+      const doneTopics = state.checklist.filter(c => c.completed).length;
+      const totalTopics = state.checklist.length;
+      const readiness = Math.round((doneTopics / totalTopics) * 100);
+      const avgAtt = Math.round(SUBJECTS.reduce((a, s) => a + s.attendance, 0) / SUBJECTS.length);
+      const avgCie = (SUBJECTS.reduce((a, s) => a + (s.cie1 + s.cie2) / 2, 0) / SUBJECTS.length).toFixed(1);
+
+      if (state.tab === "overview") {
+        const circ = 2 * Math.PI * 46;
+        const off = circ - (readiness / 100) * circ;
+        root.innerHTML = `
+          <div class="stack stagger">
+            <div class="row-hero">
+              <section class="surface">
+                <div class="surface-head">
+                  <h2 class="section-title">CIE Readiness</h2>
+                  <span class="tag tag-green">On track</span>
+                </div>
+                <div class="readiness-body">
+                  <div class="ring-wrap">
+                    <svg viewBox="0 0 110 110">
+                      <circle class="ring-track" cx="55" cy="55" r="46" stroke-width="7" fill="none"></circle>
+                      <circle class="ring-progress" cx="55" cy="55" r="46" stroke-width="7" stroke-linecap="round" fill="none" stroke-dasharray="${circ}" stroke-dashoffset="${off}"></circle>
+                    </svg>
+                    <div class="ring-center">
+                      <span class="ring-num tabular">${readiness}%</span>
+                      <span class="ring-lbl">complete</span>
+                    </div>
+                  </div>
+                  <div class="readiness-copy">
+                    <p class="readiness-next">Next internal exam is <strong>DSA (CS31) on Jan 12</strong>. You have completed <span class="tabular">${doneTopics}</span> of <span class="tabular">${totalTopics}</span> modules across 5 courses.</p>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                      <button class="btn btn-tonal btn-sm" id="ovSyllabus">Open Syllabus</button>
+                      <button class="btn btn-ghost btn-sm" id="ovAnalytics">Analytics ${ICON.arrow}</button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="surface">
+                <div class="surface-head">
+                  <h2 class="section-title">Academic Summary</h2>
+                  <span class="section-meta">Sem III</span>
+                </div>
+                <div class="metric-grid">
+                  <div class="metric-cell">
+                    <p class="metric-label">Avg CIE Score</p>
+                    <p class="metric-value tabular">${avgCie}</p>
+                    <p class="metric-sub">out of 30</p>
+                  </div>
+                  <div class="metric-cell">
+                    <p class="metric-label">Attendance</p>
+                    <p class="metric-value tabular">${avgAtt}%</p>
+                    <p class="metric-sub">above 85% target</p>
+                  </div>
+                  <div class="metric-cell">
+                    <p class="metric-label">Study Streak</p>
+                    <p class="metric-value tabular">9 days</p>
+                    <p class="metric-sub">best: 14 days</p>
+                  </div>
+                  <div class="metric-cell">
+                    <p class="metric-label">Core Credits</p>
+                    <p class="metric-value tabular">18</p>
+                    <p class="metric-sub">5 active courses</p>
+                  </div>
+                </div>
+              </section>
+            </div>
+
+            <div class="row-work">
+              ${plannerHTML(true)}
+              ${simHTML()}
+            </div>
+
+            <section class="surface">
+              <div class="surface-head">
+                <h2 class="section-title">Course Progress</h2>
+                <span class="section-meta">Upcoming exam dates</span>
+              </div>
+              <div class="list">
+                ${SUBJECTS.map(s => {
+                  const items = state.checklist.filter(c => c.subjectId === s.id);
+                  const done = items.filter(c => c.completed).length;
+                  const frac = done / items.length;
+                  return `<div class="list-row" style="gap:16px">
+                    <div style="width:180px;flex-shrink:0">
+                      <p class="row-title" style="display:flex;align-items:center;gap:8px">
+                        <span class="status-dot" style="background:${s.color}"></span>
+                        <span>${s.shortName}</span>
+                        <span style="color:var(--label-tertiary);font-size:12px;font-weight:450">${s.code}</span>
+                      </p>
+                    </div>
+                    <div class="prog-track" style="flex:1"><div class="prog-fill" style="background:${s.color};transform:scaleX(${frac})"></div></div>
+                    <span class="tabular" style="width:42px;text-align:right;font-size:12.5px;font-weight:580">${Math.round(frac * 100)}%</span>
+                    <span class="section-meta tabular" style="width:52px;text-align:right">${s.examDate}</span>
+                  </div>`;
+                }).join("")}
+              </div>
+            </section>
+
+            <div class="row-even">
+              ${notesHTML()}
+              ${assistantHTML()}
+            </div>
+          </div>`;
+        document.getElementById("ovSyllabus").onclick = () => { state.tab = "checklist"; updateNavThumb(); renderView(); };
+        document.getElementById("ovAnalytics").onclick = () => { state.tab = "analytics"; updateNavThumb(); renderView(); };
+        bindShared();
+      } else if (state.tab === "planner") {
+        root.innerHTML = `<div class="row-work stagger">${plannerHTML(false)}<div class="stack">${notesHTML()}${assistantHTML()}</div></div>`;
+        bindShared();
+      } else if (state.tab === "checklist") {
+        root.innerHTML = `<div class="stagger">
+          ${SUBJECTS.map(s => {
+            const items = state.checklist.filter(c => c.subjectId === s.id);
+            const done = items.filter(c => c.completed).length;
+            const pct = Math.round((done / items.length) * 100);
+            const open = state.openSubject === s.id;
+            return `<div class="acc ${open ? "open" : ""}" data-acc-wrap="${s.id}">
+              <button class="acc-trigger" data-acc="${s.id}">
+                <div style="display:flex;align-items:center;gap:12px;min-width:0">
+                  <span class="status-dot" style="background:${s.color};width:9px;height:9px"></span>
+                  <div style="min-width:0">
+                    <p style="margin:0;font-size:14.5px;font-weight:600;letter-spacing:-0.015em">${s.name}</p>
+                    <p class="row-meta tabular" style="margin-top:3px"><span>${s.code}</span><span>${s.credits} credits</span><span>${s.attendance}% attendance</span><span>Exam ${s.examDate}</span></p>
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:12px;flex-shrink:0">
+                  <span class="tag tag-neutral tabular">${done}/${items.length} · ${pct}%</span>
+                  <span class="acc-chevron">${ICON.chev}</span>
+                </div>
+              </button>
+              <div class="acc-panel">
+                <div class="acc-inner">
+                  <div class="acc-content">
+                    <div class="list">
+                      ${items.map(t => `<div class="list-row">
+                        <button class="list-row-btn" data-topic="${t.id}">
+                          <span class="check-ring ${t.completed ? "done" : ""}">${ICON.check}</span>
+                          <span class="row-title ${t.completed ? "done" : ""}">Module ${t.mod} · ${t.title}</span>
+                        </button>
+                        <span class="section-meta tabular">${t.mins} min</span>
+                      </div>`).join("")}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>`;
+          }).join("")}
+        </div>`;
+        document.querySelectorAll("[data-acc]").forEach(b => b.onclick = () => {
+          const id = b.dataset.acc;
+          state.openSubject = state.openSubject === id ? null : id;
+          document.querySelectorAll("[data-acc-wrap]").forEach(w => {
+            w.classList.toggle("open", w.dataset.accWrap === state.openSubject);
+          });
+        });
+        document.querySelectorAll("[data-topic]").forEach(b => b.onclick = () => {
+          const item = state.checklist.find(c => c.id === b.dataset.topic);
+          if (item) item.completed = !item.completed;
+          save("msrit-checklist", state.checklist); renderView();
+        });
+      } else if (state.tab === "tests") {
+        const tiers = ["All", "Easy", "Medium", "Hard"];
+        const list = state.testFilter === "All" ? QUIZZES : QUIZZES.filter(q => q.difficulty === state.testFilter);
+        const tagCls = { Easy: "tag-green", Medium: "tag-orange", Hard: "tag-red" };
+        root.innerHTML = `
+          <div class="stack stagger">
+            <div style="display:flex;justify-content:flex-start">
+              <div class="seg-control" style="justify-self:start">
+                ${tiers.map(t => `<button class="seg-btn ${state.testFilter === t ? "active" : ""}" style="background:${state.testFilter === t ? "var(--thumb)" : "transparent"};box-shadow:${state.testFilter === t ? "var(--shadow-thumb)" : "none"}" data-tier="${t}">${t}</button>`).join("")}
+              </div>
+            </div>
+            <div class="row-even">
+              ${list.map(q => {
+                const best = state.results.filter(r => r.quizId === q.id).sort((a, b) => b.score / b.total - a.score / a.total)[0];
+                return `<section class="surface" style="display:flex;flex-direction:column;justify-content:space-between;gap:18px">
+                  <div>
+                    <div style="display:flex;justify-content:space-between;align-items:center">
+                      <span class="section-meta" style="font-weight:600">${q.subjectCode}</span>
+                      <span class="tag ${tagCls[q.difficulty]}">${q.difficulty}</span>
+                    </div>
+                    <h2 style="margin:10px 0 6px;font-size:18px;font-weight:620;letter-spacing:-0.02em">${q.title}</h2>
+                    <p class="row-meta tabular" style="margin:0">
+                      <span>${q.questions.length} questions</span>
+                      <span>${q.durationMins} min</span>
+                      ${best ? `<span style="color:var(--green);font-weight:600">Best ${best.score}/${best.total}</span>` : ""}
+                    </p>
+                  </div>
+                  <div style="display:flex;justify-content:flex-start">
+                    <button class="btn btn-primary btn-sm" data-launch="${q.id}">${ICON.play}<span>${best ? "Retake" : "Start Quiz"}</span></button>
+                  </div>
+                </section>`;
+              }).join("")}
+            </div>
+          </div>`;
+        document.querySelectorAll("[data-tier]").forEach(b => b.onclick = () => { state.testFilter = b.dataset.tier; renderView(); });
+        document.querySelectorAll("[data-launch]").forEach(b => b.onclick = () => openQuiz(QUIZZES.find(x => x.id === b.dataset.launch)));
+      } else if (state.tab === "analytics") {
+        const hrs = WEEKLY.reduce((s, d) => s + d.hours, 0).toFixed(1);
+        const maxH = Math.max(...WEEKLY.map(d => Math.max(d.hours, d.target)));
+        const avgQ = state.results.length ? Math.round((state.results.reduce((s, r) => s + r.score / r.total, 0) / state.results.length) * 100) : 0;
+        root.innerHTML = `
+          <div class="stack stagger">
+            <div class="row-4">
+              <div class="surface"><p class="metric-label">Hours This Week</p><p class="metric-value tabular" style="font-size:28px">${hrs}h</p><p class="metric-sub">goal: 29h</p></div>
+              <div class="surface"><p class="metric-label">Quiz Accuracy</p><p class="metric-value tabular" style="font-size:28px">${avgQ}%</p><p class="metric-sub">${state.results.length} attempts</p></div>
+              <div class="surface"><p class="metric-label">Syllabus Done</p><p class="metric-value tabular" style="font-size:28px">${doneTopics}/${totalTopics}</p><p class="metric-sub">${readiness}% overall</p></div>
+              <div class="surface"><p class="metric-label">Active Streak</p><p class="metric-value tabular" style="font-size:28px">9 days</p><p class="metric-sub">consistent pace</p></div>
+            </div>
+
+            <div class="row-work">
+              <section class="surface">
+                <div class="surface-head">
+                  <h2 class="section-title">Weekly Study Hours</h2>
+                  <span class="section-meta">Blue indicates target met</span>
+                </div>
+                <div class="chart-bars">
+                  ${WEEKLY.map(d => {
+                    const scale = d.hours / maxH;
+                    const color = d.hours >= d.target ? "var(--blue)" : "var(--separator-strong)";
+                    return `<div class="chart-col">
+                      <span class="chart-val tabular">${d.hours}h</span>
+                      <div class="chart-track"><div class="chart-fill" style="background:${color};transform:scaleY(${scale})"></div></div>
+                      <span class="chart-day">${d.day}</span>
+                    </div>`;
+                  }).join("")}
+                </div>
+              </section>
+
+              <section class="surface">
+                <div class="surface-head">
+                  <h2 class="section-title">Recent Quizzes</h2>
+                  <span class="section-meta">Latest first</span>
+                </div>
+                <div class="list">
+                  ${state.results.map(r => {
+                    const q = QUIZZES.find(x => x.id === r.quizId);
+                    const pct = Math.round((r.score / r.total) * 100);
+                    return `<div class="list-row" style="justify-content:space-between">
+                      <div>
+                        <p class="row-title" style="font-size:13px">${q ? q.title : r.quizId}</p>
+                        <p class="row-meta">${r.at}</p>
+                      </div>
+                      <span class="tag tabular ${pct >= 75 ? "tag-green" : "tag-orange"}">${r.score}/${r.total}</span>
+                    </div>`;
+                  }).join("")}
+                </div>
+              </section>
+            </div>
+
+            <section class="surface">
+              <div class="surface-head">
+                <h2 class="section-title">Internal Assessment Comparison</h2>
+                <span class="section-meta">CIE 1 &amp; CIE 2 averages</span>
+              </div>
+              <div class="row-5">
+                ${SUBJECTS.map(s => `<div style="padding-top:4px">
+                  <p style="margin:0;font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px"><span class="status-dot" style="background:${s.color}"></span>${s.shortName}</p>
+                  <p class="metric-value tabular" style="margin-top:6px;font-size:24px">${((s.cie1 + s.cie2) / 2).toFixed(1)}<span style="font-size:12px;color:var(--label-tertiary);font-weight:450"> / 30</span></p>
+                  <p class="metric-sub tabular">CIE 1: ${s.cie1} · CIE 2: ${s.cie2}</p>
+                </div>`).join("")}
+              </div>
+            </section>
+          </div>`;
+      } else if (state.tab === "campus") {
+        const b = BUILDINGS.find(x => x.id === state.selectedBuilding) || BUILDINGS[0];
+        root.innerHTML = `
+          <section class="surface stagger">
+            <div class="map-layout">
+              <div class="map-canvas">
+                <svg style="position:absolute;inset:0;width:100%;height:100%;opacity:0.55" viewBox="0 0 100 100" preserveAspectRatio="none">
+                  <rect x="0" y="0" width="100" height="100" fill="none" />
+                  <path d="M8 32 Q 50 20, 92 38" stroke="var(--label-tertiary)" stroke-width="0.7" fill="none" stroke-dasharray="2 2" />
+                  <path d="M16 74 Q 50 54, 84 68" stroke="var(--label-tertiary)" stroke-width="0.7" fill="none" stroke-dasharray="2 2" />
+                  <path d="M38 12 L 40 88" stroke="var(--label-tertiary)" stroke-width="0.6" fill="none" opacity="0.7" />
+                </svg>
+                ${BUILDINGS.map(x => `<button class="map-pin ${x.id === b.id ? "active" : ""}" data-bld="${x.id}" style="left:${x.x}%;top:${x.y}%">${x.code}</button>`).join("")}
+              </div>
+              <div style="display:flex;flex-direction:column;justify-content:space-between;padding:4px 0">
+                <div>
+                  <span class="tag tag-neutral">${b.category}</span>
+                  <h2 style="margin:12px 0 8px;font-size:22px;font-weight:630;letter-spacing:-0.025em">${b.name}</h2>
+                  <p style="margin:0;font-size:13.5px;line-height:1.55;color:var(--label-secondary)">${b.desc}</p>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:16px">
+                    ${b.tags.map(t => `<span class="tag tag-neutral">${t}</span>`).join("")}
+                  </div>
+                </div>
+                <div style="margin-top:24px;padding-top:14px;border-top:1px solid var(--separator);display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--label-secondary)">
+                  ${ICON.clock}<span>${b.hours}</span>
+                </div>
+              </div>
+            </div>
+          </section>`;
+        document.querySelectorAll("[data-bld]").forEach(btn => btn.onclick = () => { state.selectedBuilding = btn.dataset.bld; renderView(); });
+      }
+    }
+
+    document.getElementById("qzClose").innerHTML = ICON.x;
+    document.getElementById("themeBtn").onclick = () => { state.dark = !state.dark; save("msrit-theme-dark", state.dark); applyTheme(); };
+    document.getElementById("qzClose").onclick = () => document.getElementById("quizModal").classList.remove("open");
+    document.getElementById("quizModal").onclick = (e) => { if (e.target.id === "quizModal") e.target.classList.remove("open"); };
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") document.getElementById("quizModal").classList.remove("open");
+    });
+
+    applyTheme();
+    buildNavOnce();
+    renderView();
+    requestAnimationFrame(() => updateNavThumb(false));
+  </script>
+</body>
+</html>
