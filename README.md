@@ -1,6 +1,6 @@
 # MSRIT Study Planner
 
-An Apple-inspired Semester III academic dashboard for M.S. Ramaiah Institute of Technology (MSRIT) students — built with Next.js 15, React 19, Tailwind CSS, and Framer Motion.
+An Semester academic dashboard for M.S. Ramaiah Institute of Technology (MSRIT) students — built with Next.js 15, React 19, Tailwind CSS, and Framer Motion.
 
 ## Features
 
