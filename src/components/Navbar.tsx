@@ -33,7 +33,7 @@ export function Navbar({ activeTab, onTabChange, isDark, onToggleTheme }: Navbar
             className="h-8 w-auto shrink-0 object-contain"
           />
           <span className="whitespace-nowrap text-sm font-semibold tracking-subhead-tight text-[#1d1d1f] dark:text-[#f5f5f7]">
-            Study Planner
+            Last Hope
           </span>
           <span className="hidden whitespace-nowrap text-xs text-apple-subtle-light dark:text-apple-subtle-dark sm:inline">
             MSRIT · Sem I
