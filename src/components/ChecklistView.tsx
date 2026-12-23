@@ -78,7 +78,7 @@ export function ChecklistView({ checklist, onToggleTopic }: ChecklistViewProps) 
             Syllabus Checklist
           </h2>
           <p className="text-sm text-apple-subtle-light dark:text-apple-subtle-dark">
-            Track module mastery across all Semester III courses.
+            Track module mastery across Maths, Physics, Soft Skills, and C-Programming.
           </p>
         </div>
       </div>

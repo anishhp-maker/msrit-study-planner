@@ -34,7 +34,7 @@ const PAGE_META: Record<TabKey, { title: string; subtitle: string }> = {
   },
   checklist: {
     title: "Syllabus",
-    subtitle: "Track module completion across Semester III courses.",
+    subtitle: "Track module completion across Maths, Physics, Soft Skills & C-Programming.",
   },
   tests: {
     title: "Practice Tests",
@@ -53,9 +53,9 @@ const PAGE_META: Record<TabKey, { title: string; subtitle: string }> = {
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [isDark, setIsDark] = useStorage<boolean>("msrit-theme-dark", false);
-  const [tasks, setTasks] = useStorage<StudyTask[]>("msrit-tasks", INITIAL_TASKS);
-  const [checklist, setChecklist] = useStorage<ChecklistTopic[]>("msrit-checklist", INITIAL_CHECKLIST);
-  const [results, setResults] = useStorage<QuizResult[]>("msrit-quiz-results", INITIAL_QUIZ_RESULTS);
+  const [tasks, setTasks] = useStorage<StudyTask[]>("msrit-tasks-v2", INITIAL_TASKS);
+  const [checklist, setChecklist] = useStorage<ChecklistTopic[]>("msrit-checklist-v2", INITIAL_CHECKLIST);
+  const [results, setResults] = useStorage<QuizResult[]>("msrit-quiz-results-v2", INITIAL_QUIZ_RESULTS);
   const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(null);
 
   useEffect(() => {
@@ -152,7 +152,7 @@ export default function HomePage() {
       </main>
 
       <footer className="mx-auto flex max-w-[1120px] flex-wrap justify-between gap-2 border-t border-apple-border-light px-6 py-5 text-xs text-apple-subtle-light dark:border-apple-border-dark dark:text-apple-subtle-dark">
-        <span>MSRIT Study Planner · Semester III CSE</span>
+        <span>MSRIT Study Planner · Semester I</span>
         <span>Data stored locally in browser</span>
       </footer>
 

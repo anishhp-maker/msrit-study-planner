@@ -12,6 +12,7 @@ export function QuickAcademicHubCard(_props: QuickAcademicHubCardProps) {
   const avgCie = (
     SUBJECTS.reduce((acc, s) => acc + (s.cie1 + s.cie2) / 2, 0) / SUBJECTS.length
   ).toFixed(1);
+  const totalCredits = SUBJECTS.reduce((acc, s) => acc + s.credits, 0);
 
   return (
     <section className="apple-card p-[22px]">
@@ -19,7 +20,7 @@ export function QuickAcademicHubCard(_props: QuickAcademicHubCardProps) {
         <h2 className="text-[15px] font-semibold tracking-subhead-tight text-[#1d1d1f] dark:text-[#f5f5f7]">
           Academic Summary
         </h2>
-        <span className="text-xs font-medium text-apple-subtle-light dark:text-apple-subtle-dark">Sem III</span>
+        <span className="text-xs font-medium text-apple-subtle-light dark:text-apple-subtle-dark">Sem I</span>
       </div>
 
       <div className="grid grid-cols-2">
@@ -52,10 +53,10 @@ export function QuickAcademicHubCard(_props: QuickAcademicHubCardProps) {
         <div className="pb-0.5 pl-4 pt-3.5">
           <p className="text-xs text-[#6e6e73] dark:text-[#a1a1a6]">Core Credits</p>
           <p className="tabular mt-0.5 text-2xl font-semibold tracking-[-0.03em] text-[#1d1d1f] dark:text-[#f5f5f7]">
-            18
+            {totalCredits}
           </p>
           <p className="mt-0.5 text-[11.5px] text-apple-subtle-light dark:text-apple-subtle-dark">
-            5 active courses
+            {SUBJECTS.length} active courses
           </p>
         </div>
       </div>

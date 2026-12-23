@@ -2,6 +2,7 @@
 
 import { ArrowRight } from "lucide-react";
 import { MotionButton } from "@/components/MotionButton";
+import { SUBJECTS } from "@/data/mockData";
 
 interface CIEExamReadinessCardProps {
   readinessPct: number;
@@ -77,7 +78,7 @@ export function CIEExamReadinessCard({
             Next internal exam is{" "}
             <strong className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">{nextExamLabel}</strong>. You have
             completed <span className="tabular">{completedTopics}</span> of{" "}
-            <span className="tabular">{totalTopics}</span> modules across 5 courses.
+            <span className="tabular">{totalTopics}</span> modules across {SUBJECTS.length} courses.
           </p>
 
           <div className="mt-3.5 flex flex-wrap gap-2">

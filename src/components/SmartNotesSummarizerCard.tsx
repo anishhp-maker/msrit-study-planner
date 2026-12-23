@@ -2,16 +2,16 @@
 
 import { useState } from "react";
 
-const SAMPLE_NOTES = `AVL trees are self-balancing binary search trees where the height difference between left and right subtrees is at most 1.
-Four rotation types restore balance: LL, RR, LR, and RL.
-Search, insert, and delete operations run in O(log n) worst-case time.`;
+const SAMPLE_NOTES = `A pointer in C stores the memory address of another variable using & and accesses its value with *.
+Dynamic heap memory is allocated via malloc or calloc and must be released with free().
+Setting a freed pointer to NULL prevents dangling-pointer undefined behavior.`;
 
 export function SmartNotesSummarizerCard() {
   const [notes, setNotes] = useState(SAMPLE_NOTES);
   const [summary, setSummary] = useState<string[]>([
-    "Self-balancing BST keeping height balance factor in {-1, 0, 1}.",
-    "Restores balance using LL, RR, LR, or RL rotations.",
-    "Guarantees O(log n) worst-case search, insert, and delete.",
+    "Use & for address-of and * to dereference a pointer variable.",
+    "Allocate heap blocks with malloc/calloc and release them via free().",
+    "Reset freed pointers to NULL to avoid dangling-pointer bugs.",
   ]);
 
   const summarize = () => {

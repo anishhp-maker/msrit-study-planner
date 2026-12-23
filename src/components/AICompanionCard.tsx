@@ -4,23 +4,26 @@ import { useState } from "react";
 import { Send } from "lucide-react";
 import type { ChatMessage } from "@/types";
 
-const QUICK_PROMPTS = ["2-hour CIE plan", "AVL vs Red-Black", "Banker's tip"];
+const QUICK_PROMPTS = ["2-hour CIE plan", "Pointers vs arrays", "Quantum & laser tip"];
 
 function generateReply(input: string): string {
   const q = input.toLowerCase();
-  if (q.includes("avl") || q.includes("tree")) {
-    return "AVL trees are strictly balanced (height diff ≤ 1), giving slightly faster lookups. Red-Black trees allow slightly taller paths for fewer rotations during writes.";
+  if (q.includes("pointer") || q.includes("c ") || q.includes("malloc") || q.includes("array")) {
+    return "In C, an array name decays to a constant pointer to its first element, whereas a pointer variable can be reassigned and allocated dynamically on the heap with malloc/calloc.";
   }
-  if (q.includes("banker") || q.includes("deadlock")) {
-    return "Compute Need = Max − Allocation. Repeatedly pick a process with Need ≤ Available, let it finish, and add its Allocation back to Available.";
+  if (q.includes("physics") || q.includes("quantum") || q.includes("laser") || q.includes("schrodinger")) {
+    return "For Physics CIE: focus on population inversion conditions for lasers, Numerical Aperture = sqrt(n1^2 - n2^2), and boundary conditions of the 1D infinite potential well.";
+  }
+  if (q.includes("math") || q.includes("jacobian") || q.includes("eigen") || q.includes("polar")) {
+    return "Verify Jacobians using J * J' = 1, check Euler's theorem degree n before differentiating, and remember trace(A) equals the sum of eigenvalues.";
+  }
+  if (q.includes("soft") || q.includes("presentation") || q.includes("email") || q.includes("communication")) {
+    return "Keep technical communication structured: state your main point first, support it with one concrete example, and end with a clear takeaway or next action.";
   }
   if (q.includes("plan") || q.includes("cie") || q.includes("revision")) {
-    return "2-hour block: 35 min recall on weak modules, 10 min break, 45 min past problems, 20 min quiz drill, 10 min error review.";
+    return "2-hour block: 35 min recall on Maths/Physics derivations, 10 min break, 45 min C-programming pointer drills, 20 min quiz practice, 10 min review.";
   }
-  if (q.includes("bcnf") || q.includes("dbms") || q.includes("acid")) {
-    return "For every non-trivial FD X → Y where X is not a superkey, decompose into (X ∪ Y) and (R − (Y − X)).";
-  }
-  return "Prioritize active recall on your lowest-completion module in Syllabus, then verify with a short drill in Tests.";
+  return "Focus on your lowest-completion module in Syllabus (Maths, Physics, Soft Skills, or C-Programming), then test yourself with a short drill in Tests.";
 }
 
 export function AICompanionCard() {
@@ -28,7 +31,7 @@ export function AICompanionCard() {
     {
       id: "m0",
       role: "assistant",
-      content: "Ask for a 2-hour revision split, AVL vs Red-Black comparison, or Banker's Algorithm tip.",
+      content: "Ask for a 2-hour revision split, C pointer vs array tips, or Maths & Physics CIE formulas.",
       timestamp: "Now",
     },
   ]);
@@ -93,7 +96,7 @@ export function AICompanionCard() {
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask about DSA, OS, DBMS…"
+          placeholder="Ask about Maths, Physics, Soft Skills, C…"
           className="flex-1 rounded-[10px] bg-[#f2f2f4] px-3 py-2 text-[13px] text-[#1d1d1f] placeholder:text-[#8e8e93] focus:outline-none focus:ring-2 focus:ring-[#0071e3]/35 dark:bg-[#2c2c2e] dark:text-white"
         />
         <button

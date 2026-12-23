@@ -27,14 +27,16 @@ export function Navbar({ activeTab, onTabChange, isDark, onToggleTheme }: Navbar
     <header className="apple-glass sticky top-0 z-40 border-b border-apple-border-light dark:border-apple-border-dark">
       <div className="mx-auto grid h-14 max-w-[1120px] grid-cols-[1fr_auto_1fr] items-center gap-4 px-6">
         <div className="flex items-center gap-2.5 justify-self-start select-none">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#1d1d1f] text-xs font-bold tracking-tighter text-[#f5f5f7] dark:bg-[#f5f5f7] dark:text-black">
-            M
-          </div>
+          <img
+            src="/logo.png"
+            alt="Ramaiah Institute of Technology logo"
+            className="h-8 w-auto shrink-0 object-contain"
+          />
           <span className="whitespace-nowrap text-sm font-semibold tracking-subhead-tight text-[#1d1d1f] dark:text-[#f5f5f7]">
             Study Planner
           </span>
           <span className="hidden whitespace-nowrap text-xs text-apple-subtle-light dark:text-apple-subtle-dark sm:inline">
-            MSRIT · Sem III
+            MSRIT · Sem I
           </span>
         </div>
 

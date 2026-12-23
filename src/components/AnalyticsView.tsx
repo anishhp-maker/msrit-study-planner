@@ -133,7 +133,7 @@ export function AnalyticsView({ checklist, results }: AnalyticsViewProps) {
         <h3 className="font-display text-lg font-semibold text-neutral-900 dark:text-white">
           CIE Internal Score Comparison
         </h3>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {SUBJECTS.map((s) => {
             const avg = ((s.cie1 + s.cie2) / 2).toFixed(1);
             return (
