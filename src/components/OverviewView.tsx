@@ -36,6 +36,8 @@ export function OverviewView({
 }: OverviewViewProps) {
   const completedTopics = checklist.filter((c) => c.completed).length;
   const readinessPct = Math.round((completedTopics / Math.max(1, checklist.length)) * 100);
+  const pendingTasks = tasks.filter((t) => !t.completed).slice(0, 4).map((t) => `${t.subjectCode}: ${t.title}`).join("; ");
+  const studyContext = `Readiness: ${readinessPct}% (${completedTopics}/${checklist.length} modules). Pending tasks: ${pendingTasks || "None"}.`;
 
   return (
     <div className="space-y-[18px]">
@@ -126,7 +128,7 @@ export function OverviewView({
         className="grid gap-[18px] lg:grid-cols-2"
       >
         <SmartNotesSummarizerCard />
-        <AICompanionCard />
+        <AICompanionCard studyContext={studyContext} />
       </motion.section>
     </div>
   );

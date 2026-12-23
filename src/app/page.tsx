@@ -84,6 +84,11 @@ export default function HomePage() {
 
   const meta = PAGE_META[activeTab];
 
+  const completedTopics = checklist.filter((c) => c.completed).length;
+  const readinessPct = Math.round((completedTopics / Math.max(1, checklist.length)) * 100);
+  const pendingTasks = tasks.filter((t) => !t.completed).slice(0, 4).map((t) => `${t.subjectCode}: ${t.title}`).join("; ");
+  const studyContext = `Readiness: ${readinessPct}% (${completedTopics}/${checklist.length} modules). Pending tasks: ${pendingTasks || "None"}.`;
+
   return (
     <div className="relative min-h-screen">
       <DynamicBackground />
@@ -133,7 +138,7 @@ export default function HomePage() {
             />
             <div className="space-y-[18px]">
               <SmartNotesSummarizerCard />
-              <AICompanionCard />
+              <AICompanionCard studyContext={studyContext} />
             </div>
           </div>
         )}
