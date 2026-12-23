@@ -24,7 +24,7 @@ export async function POST(req: Request) {
       studyContext,
     }: { messages: UIMessage[]; studyContext?: string } = await req.json();
 
-    const modelId = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+    const modelId = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 
     const result = streamText({
       model: google(modelId),
@@ -40,7 +40,11 @@ export async function POST(req: Request) {
     });
 
     return createUIMessageStreamResponse({
-      stream: toUIMessageStream({ stream: result.stream }),
+      stream: toUIMessageStream({
+        stream: result.stream,
+        onError: (error) =>
+          error instanceof Error ? error.message : "Gemini request failed.",
+      }),
     });
   } catch (err) {
     const message =
