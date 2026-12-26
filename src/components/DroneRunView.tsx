@@ -170,6 +170,7 @@ function AltitudeLever({ value, onChange }: { value: number; onChange: (value: n
 function makeApexStyleBlock(scene: THREE.Scene, x: number, z: number, wall: THREE.Material, trim: THREE.Material, glass: THREE.Material) {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
+  group.rotation.y = -0.62;
   group.scale.set(1, 1, 1.55);
   const addBox = (w: number, h: number, d: number, px: number, py: number, pz: number, material: THREE.Material) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
@@ -362,8 +363,23 @@ function createDrone(scene: THREE.Scene) {
   const dark = new THREE.MeshStandardMaterial({ color: 0x172235, roughness: 0.55, metalness: 0.35 });
   const accent = new THREE.MeshStandardMaterial({ color: 0x38a5ff, roughness: 0.35, metalness: 0.3 });
   const propMat = new THREE.MeshStandardMaterial({ color: 0x9bb2c9, roughness: 0.4, metalness: 0.25 });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.42, 1.15), dark);
+  const carbon = new THREE.MeshStandardMaterial({ color: 0x29384a, roughness: 0.48, metalness: 0.52 });
+  const silver = new THREE.MeshStandardMaterial({ color: 0xaebdca, roughness: 0.32, metalness: 0.72 });
+  const lensMat = new THREE.MeshStandardMaterial({ color: 0x081522, roughness: 0.12, metalness: 0.35 });
+  const redLed = new THREE.MeshStandardMaterial({ color: 0xff354d, emissive: 0xff142c, emissiveIntensity: 1.3 });
+  const greenLed = new THREE.MeshStandardMaterial({ color: 0x3cffad, emissive: 0x0acb75, emissiveIntensity: 1.1 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.34, 1.02), dark);
+  body.castShadow = true;
   drone.add(body);
+  // Raised centre deck, battery pack, cooling slots and protective top plate.
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.16, 0.72), carbon);
+  deck.position.y = 0.23; drone.add(deck);
+  const battery = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.28, 0.78), silver);
+  battery.position.set(0, 0.43, 0.12); drone.add(battery);
+  for (let i = 0; i < 4; i++) {
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.025, 0.34), dark);
+    vent.position.set(-0.22 + i * 0.145, 0.58, 0.12); drone.add(vent);
+  }
   const nose = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.18, 0.36), accent);
   nose.position.set(0, 0.13, -0.58);
   drone.add(nose);
@@ -374,13 +390,18 @@ function createDrone(scene: THREE.Scene) {
   const rotors: THREE.Group[] = [];
   const arms = [[-1.05, 0, -0.85], [1.05, 0, -0.85], [-1.05, 0, 0.85], [1.05, 0, 0.85]];
   arms.forEach(([x, y, z]) => {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.12, 0.16), dark);
-    arm.position.set(x * 0.45, y, z * 0.45);
-    arm.rotation.y = Math.atan2(z, x);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.095, 1.22, 8), carbon);
+    arm.position.set(x * 0.48, 0.02, z * 0.48);
+    arm.rotation.z = Math.atan2(x, z);
     drone.add(arm);
+    // Motor mount, bell housing and rotor shaft.
+    const motorMount = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.23, 0.16, 10), dark);
+    motorMount.position.set(x, 0.13, z); drone.add(motorMount);
     const rotor = new THREE.Group();
-    rotor.position.set(x, 0.18, z);
-    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.12, 8), accent);
+    rotor.position.set(x, 0.28, z);
+    const motorBell = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.18, 12), silver);
+    rotor.add(motorBell);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.12, 8), accent);
     rotor.add(hub);
     const blade1 = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.045, 0.13), propMat);
     const blade2 = blade1.clone();
@@ -389,6 +410,37 @@ function createDrone(scene: THREE.Scene) {
     drone.add(rotor);
     rotors.push(rotor);
   });
+  // Four shock-isolated landing struts and skids.
+  for (const side of [-1, 1]) {
+    const frontLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.48, 7), silver);
+    frontLeg.position.set(side * 0.52, -0.34, -0.46);
+    frontLeg.rotation.z = side * -0.18; drone.add(frontLeg);
+    const rearLeg = frontLeg.clone();
+    rearLeg.position.z = 0.46; drone.add(rearLeg);
+    const skid = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 1.28, 7), carbon);
+    skid.rotation.z = Math.PI / 2;
+    skid.position.set(side * 0.57, -0.58, 0);
+    drone.add(skid);
+  }
+  // Front-mounted 3-axis camera pod and lens.
+  const gimbalStem = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.26, 8), silver);
+  gimbalStem.position.set(0, -0.28, -0.48); drone.add(gimbalStem);
+  const cameraPod = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.3, 0.34), carbon);
+  cameraPod.position.set(0, -0.43, -0.56); drone.add(cameraPod);
+  const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.1, 12), lensMat);
+  lens.rotation.x = Math.PI / 2;
+  lens.position.set(0, -0.43, -0.76); drone.add(lens);
+  const lensGlass = new THREE.Mesh(new THREE.CircleGeometry(0.075, 12), accent);
+  lensGlass.position.set(0, -0.43, -0.815); drone.add(lensGlass);
+  // GNSS antenna and front/rear navigation lights.
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.32, 6), silver);
+  antenna.position.set(0.42, 0.38, 0.18); drone.add(antenna);
+  const ledFront = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), greenLed);
+  ledFront.position.set(0, 0.12, -0.63); drone.add(ledFront);
+  for (const side of [-1, 1]) {
+    const led = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), redLed);
+    led.position.set(side * 1.05, 0.1, 0.85); drone.add(led);
+  }
   drone.position.set(-20, 8, 49);
   drone.scale.setScalar(0.35);
   drone.userData.rotors = rotors;
@@ -575,6 +627,46 @@ export function DroneRunView() {
       { x: 78, z: 42, w: 20, d: 18, h: 11 },
     ];
 
+    // Campus circulation: asphalt service roads, kerbs, parking bays and crossings.
+    const asphalt = new THREE.MeshStandardMaterial({ color: 0x343b42, roughness: 1 });
+    const roadLine = new THREE.MeshStandardMaterial({ color: 0xe7e3d5, roughness: 1 });
+    const yellowLine = new THREE.MeshStandardMaterial({ color: 0xd7b84c, roughness: 1 });
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(13, 190), asphalt);
+    road.rotation.x = -Math.PI / 2; road.position.set(101, -0.08, 12); scene.add(road);
+    const roadEdgeA = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.035, 190), roadLine);
+    roadEdgeA.position.set(94.5, -0.035, 12); scene.add(roadEdgeA);
+    const roadEdgeB = roadEdgeA.clone(); roadEdgeB.position.x = 107.5; scene.add(roadEdgeB);
+    for (let zMark = -76; zMark <= 100; zMark += 12) {
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.035, 5.5), yellowLine);
+      dash.position.set(101, -0.03, zMark); scene.add(dash);
+    }
+    // Parking lot with individual bay stripes and a pedestrian zebra crossing.
+    const parking = new THREE.Mesh(new THREE.PlaneGeometry(28, 20), asphalt);
+    parking.rotation.x = -Math.PI / 2; parking.position.set(-92, -0.075, 8); scene.add(parking);
+    for (let i = 0; i <= 8; i++) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.03, 17), roadLine);
+      stripe.position.set(-105 + i * 3.25, -0.035, 8); scene.add(stripe);
+    }
+    for (let i = 0; i < 7; i++) {
+      const zebra = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.035, 0.55), roadLine);
+      zebra.position.set(82 + i * 3.1, -0.025, 3); scene.add(zebra);
+    }
+    // Outdoor multi-use court with boundary lines and centre markings.
+    const courtSurface = new THREE.MeshStandardMaterial({ color: 0x526d73, roughness: 0.95 });
+    const courtLine = new THREE.MeshStandardMaterial({ color: 0xe9e8d8, roughness: 1 });
+    const court = new THREE.Mesh(new THREE.PlaneGeometry(25, 14), courtSurface);
+    court.rotation.x = -Math.PI / 2; court.position.set(-49, -0.06, -89); scene.add(court);
+    for (const [cx, cz, w, d] of [[-49, -96, 25, 0.12], [-49, -82, 25, 0.12], [-61.5, -89, 0.12, 14], [-36.5, -89, 0.12, 14], [-49, -89, 0.12, 14]] as const) {
+      const marking = new THREE.Mesh(new THREE.BoxGeometry(w, 0.035, d), courtLine);
+      marking.position.set(cx, -0.015, cz); scene.add(marking);
+    }
+    // Pedestrian paths connect the main blocks without cutting through the square.
+    const footpathMat = new THREE.MeshStandardMaterial({ color: 0xb6b4a9, roughness: 1 });
+    for (const [px, pz, w, d] of [[-62, 25, 4, 34], [49, 25, 4, 34], [48, 59, 4, 24], [-64, 49, 4, 28], [12, 66, 4, 24], [-5, -65, 4, 42]] as const) {
+      const walk = new THREE.Mesh(new THREE.PlaneGeometry(w, d), footpathMat);
+      walk.rotation.x = -Math.PI / 2; walk.position.set(px, -0.045, pz); scene.add(walk);
+    }
+
     for (let i = 0; i < 30; i += 1) {
       const x = Math.sin(i * 2.13) * 76;
       const z = Math.cos(i * 1.71) * 76;
@@ -738,10 +830,10 @@ export function DroneRunView() {
       if (cameraModeRef.current === "chase") {
         const orbitYaw = state.yaw;
         const orbitPitch = touchLookRef.current ? cameraOrbit.current.pitch : 0.22;
-        const horizontal = Math.cos(orbitPitch) * 18;
-        cameraPosition.set(state.position.x - Math.sin(orbitYaw) * horizontal, state.position.y + 8.5 + Math.sin(orbitPitch) * 18, state.position.z + Math.cos(orbitYaw) * horizontal);
-        camera.position.lerp(cameraPosition, 1 - Math.exp(-4.2 * dt));
-        cameraTarget.copy(state.position).add(new THREE.Vector3(0, 0.8, 0));
+        const horizontal = Math.cos(orbitPitch) * 6.2;
+        cameraPosition.set(state.position.x - Math.sin(orbitYaw) * horizontal, state.position.y + 2.6 + Math.sin(orbitPitch) * 6.2, state.position.z + Math.cos(orbitYaw) * horizontal);
+        camera.position.lerp(cameraPosition, 1 - Math.exp(-8.5 * dt));
+        cameraTarget.copy(state.position).add(new THREE.Vector3(0, 0.35, 0));
         camera.lookAt(cameraTarget);
       } else {
         camera.position.lerp(new THREE.Vector3(0, 105, 90), 1 - Math.exp(-2.2 * dt));
@@ -867,7 +959,7 @@ export function DroneRunView() {
         </div>
         <div className="apple-card p-4">
           <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Campus model & attribution</h3>
-          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">The campus uses metre-based estimated footprints and heights, with a 0.7 m-class drone model and a 1.72 m human scale reference. Apex is placed at the upper-right edge of the square quadrangle. ESB, DES, LHC, Architecture, R&D, Workshop, Heritage, Sports & Fitness and Bhaskara have distinct 3D façades, window grids, roof plant, entrances and steps. Dimensions are informed by published block areas and online photographs, not surveyed architectural drawings.</p>
+          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">The chase camera now sits close behind the aircraft with smoother tracking. The drone has a carbon-frame quad layout, motor bells, landing skids, gimbal camera, battery pack, antenna and navigation LEDs. The campus uses metre-based estimated footprints and heights, with a 0.7 m-class drone model and a 1.72 m human scale reference. Apex is placed at the upper-right edge of the square quadrangle and its entrance is rotated diagonally toward the quadrangle centre. ESB, DES, LHC, Architecture, R&D, Workshop, Heritage, Sports & Fitness and Bhaskara have distinct 3D façades, window grids, roof plant, entrances and steps. Dimensions are informed by published block areas and online photographs, not surveyed architectural drawings.</p>
           <a className="mt-2 inline-block text-xs font-semibold text-apple-blue hover:underline" href="https://msrit.edu/assets/admissions/brochure-2026.pdf" target="_blank" rel="noreferrer">Official MSRIT campus brochure</a>
         </div>
       </div>
