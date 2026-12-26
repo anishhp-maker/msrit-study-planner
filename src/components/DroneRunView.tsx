@@ -433,7 +433,7 @@ export function DroneRunView() {
     const pointerMove = (event: PointerEvent) => {
       const drag = cameraDrag.current;
       if (!touchLookRef.current || !drag || drag.id !== event.pointerId) return;
-      state.yaw -= (event.clientX - drag.x) * 0.008;
+      state.yaw += (event.clientX - drag.x) * 0.008;
       cameraOrbit.current.pitch = THREE.MathUtils.clamp(cameraOrbit.current.pitch - (event.clientY - drag.y) * 0.006, -0.12, 0.95);
       drag.x = event.clientX; drag.y = event.clientY;
     };
@@ -650,8 +650,8 @@ export function DroneRunView() {
           <div className="pointer-events-none absolute left-3 top-[86px] rounded-lg bg-slate-950/55 px-2.5 py-1.5 text-[10px] text-white/85 backdrop-blur">{message}</div>
 
           <div className="absolute inset-x-0 bottom-3 flex items-end justify-between gap-1 px-2 sm:px-5">
-            <AltitudeLever value={altitudeLever} onChange={setAltitudeControl} />
             <StickControl label="Pitch and roll joystick" side="Pitch · Roll" value={right} onChange={setRightControl} accent="linear-gradient(145deg,#6fe2b0,#15835d)" />
+            <AltitudeLever value={altitudeLever} onChange={setAltitudeControl} />
           </div>
           {!ready && <div className="absolute inset-0 grid place-items-center bg-slate-950/50 text-sm font-semibold text-white">Building 3D campus…</div>}
           {finished && <div className="absolute inset-0 grid place-items-center bg-slate-950/55 p-6 text-center text-white backdrop-blur-sm"><div><div className="text-3xl font-bold">Flight complete</div><p className="mt-2 text-sm text-white/75">You cleared all campus checkpoints in {elapsed}s.</p><button onClick={start} className="mt-4 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-bold">Fly again</button></div></div>}
