@@ -179,6 +179,92 @@ function createTree(scene: THREE.Scene, x: number, z: number, scale: number, tru
   scene.add(group);
 }
 
+
+function createApexQuadrangle(scene: THREE.Scene, x: number, z: number) {
+  const paving = new THREE.MeshStandardMaterial({ color: 0xaaa9a1, roughness: 0.96 });
+  const joint = new THREE.MeshStandardMaterial({ color: 0x777b79, roughness: 1 });
+  const terracotta = new THREE.MeshStandardMaterial({ color: 0x986d59, roughness: 1 });
+  const planter = new THREE.MeshStandardMaterial({ color: 0x777d70, roughness: 1 });
+  const benchMat = new THREE.MeshStandardMaterial({ color: 0x594b3e, roughness: 0.85 });
+  const metal = new THREE.MeshStandardMaterial({ color: 0x343e45, metalness: 0.55, roughness: 0.5 });
+  const grass = new THREE.MeshStandardMaterial({ color: 0x547b4e, roughness: 1 });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(72, 48), paving);
+  quad.rotation.x = -Math.PI / 2;
+  quad.position.set(x, -0.105, z);
+  scene.add(quad);
+
+  // Fine paving joints give the open quadrangle a recognisable tiled surface.
+  const jointGeo = new THREE.BoxGeometry(0.055, 0.018, 48);
+  for (let i = -14; i <= 14; i++) {
+    const line = new THREE.Mesh(jointGeo, joint);
+    line.position.set(x + i * 2.5, -0.075, z);
+    scene.add(line);
+  }
+  const crossGeo = new THREE.BoxGeometry(72, 0.018, 0.055);
+  for (let i = -9; i <= 9; i++) {
+    const line = new THREE.Mesh(crossGeo, joint);
+    line.position.set(x, -0.074, z + i * 2.5);
+    scene.add(line);
+  }
+
+  // Warm stone-coloured approach strip from the Apex entrance into the quad.
+  const approach = new THREE.Mesh(new THREE.PlaneGeometry(5.5, 34), terracotta);
+  approach.rotation.x = -Math.PI / 2;
+  approach.position.set(-20, -0.045, z - 7);
+  scene.add(approach);
+  const crossWalk = new THREE.Mesh(new THREE.PlaneGeometry(36, 3.2), terracotta);
+  crossWalk.rotation.x = -Math.PI / 2;
+  crossWalk.position.set(x, -0.04, z + 4);
+  scene.add(crossWalk);
+
+  // Low planted borders frame the courtyard without blocking the flight path.
+  for (const side of [-1, 1]) {
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.65, 34), planter);
+    bed.position.set(x + side * 31.5, 0.25, z + 1);
+    scene.add(bed);
+    const soil = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.16, 32), grass);
+    soil.position.set(x + side * 31.5, 0.66, z + 1);
+    scene.add(soil);
+    for (let j = 0; j < 4; j++) createTree(scene, x + side * 31.5, z - 11 + j * 8, 0.62, new THREE.MeshStandardMaterial({ color: 0x6c4c32 }), new THREE.MeshStandardMaterial({ color: 0x39764b }));
+  }
+
+  // Benches and simple campus lamp posts along the edges.
+  for (let i = 0; i < 4; i++) {
+    const bx = x - 21 + i * 14;
+    const bench = new THREE.Group();
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.18, 0.75), benchMat);
+    seat.position.y = 0.72;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.95, 0.16), benchMat);
+    back.position.set(0, 1.18, 0.32);
+    bench.add(seat, back);
+    for (const lx of [-1.2, 1.2]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.7, 0.55), metal);
+      leg.position.set(lx, 0.35, 0);
+      bench.add(leg);
+    }
+    bench.position.set(bx, 0, z + 18.5);
+    scene.add(bench);
+
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.11, 4.2, 6), metal);
+    pole.position.set(x - 27 + i * 18, 2.1, z - 17);
+    scene.add(pole);
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.18, 0.42), new THREE.MeshStandardMaterial({ color: 0xffe6a3, emissive: 0xffd27a, emissiveIntensity: 0.25 }));
+    lamp.position.set(x - 27 + i * 18, 4.25, z - 17);
+    scene.add(lamp);
+  }
+
+  // A low circular landscape island marks the centre of the quadrangle.
+  const island = new THREE.Mesh(new THREE.CylinderGeometry(3.8, 4.2, 0.38, 20), planter);
+  island.position.set(x + 9, 0.1, z + 1);
+  scene.add(island);
+  const islandTop = new THREE.Mesh(new THREE.CylinderGeometry(3.35, 3.35, 0.12, 20), grass);
+  islandTop.position.set(x + 9, 0.34, z + 1);
+  scene.add(islandTop);
+  const centreTree = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15, 1), new THREE.MeshStandardMaterial({ color: 0x3e7548, roughness: 1 }));
+  centreTree.position.set(x + 9, 1.65, z + 1);
+  scene.add(centreTree);
+}
+
 function createDrone(scene: THREE.Scene) {
   const drone = new THREE.Group();
   const dark = new THREE.MeshStandardMaterial({ color: 0x172235, roughness: 0.55, metalness: 0.35 });
@@ -372,11 +458,35 @@ export function DroneRunView() {
     makeBuilding(scene, -53, 31, 19, 15, 12, lightWall, trim, glass, "Workshop Block");
     void architecture; void multipurpose;
 
+
+    // CC BY-SA 3.0 reference photograph: Sunithbabu78, Wikimedia Commons.
+    // Used as a subtle upper-façade texture over the 3D Apex geometry.
+    const apexPhotoUrl = "https://upload.wikimedia.org/wikipedia/commons/b/bb/M_S_Ramaiah_Institute_of_Technology_Apex_Block.jpg";
+    const apexPhotoLoader = new THREE.TextureLoader();
+    apexPhotoLoader.setCrossOrigin("anonymous");
+    apexPhotoLoader.load(apexPhotoUrl, (texture) => {
+      if (disposed) { texture.dispose(); return; }
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.wrapS = THREE.ClampToEdgeWrapping;
+      texture.wrapT = THREE.ClampToEdgeWrapping;
+      texture.repeat.set(1, 0.58);
+      texture.offset.set(0, 0.28);
+      const facadePhoto = new THREE.Mesh(
+        new THREE.PlaneGeometry(39.5, 17.5),
+        new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }),
+      );
+      facadePhoto.position.set(-20, 16.4, 18.64);
+      facadePhoto.renderOrder = 1;
+      scene.add(facadePhoto);
+    }, undefined, () => {
+      // The detailed procedural façade remains if the remote image is unavailable.
+    });
+
     const collisionBoxes: BuildingBox[] = [
       { x: -20, z: 12, w: 40, d: 22, h: 27 },
       { x: 23, z: -16, w: 27, d: 19, h: 20 },
-      { x: 8, z: 34, w: 25, d: 18, h: 14 },
-      { x: 45, z: 22, w: 29, d: 19, h: 22 },
+      { x: 48, z: 50, w: 25, d: 18, h: 14 },
+      { x: 53, z: -22, w: 29, d: 19, h: 22 },
       { x: -49, z: -24, w: 26, d: 18, h: 17 },
       { x: -53, z: 31, w: 21, d: 17, h: 13 },
     ];
@@ -673,7 +783,7 @@ export function DroneRunView() {
         </div>
         <div className="apple-card p-4">
           <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Campus model & attribution</h3>
-          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">Medium-detail procedural building geometry is arranged as an illustrative campus layout. The Apex Block silhouette and blue-glass central façade are modelled from publicly available MSRIT campus photographs and institutional material. Building positions and dimensions remain approximate, not a surveyed 3D campus scan.</p>
+          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">Medium-detail procedural building geometry is arranged as an illustrative campus layout. The Apex Block and quadrangle now use a more detailed 3D layout, tiled paving, planted borders, benches, lamps and a Wikimedia Commons façade photo texture. Photo: Sunithbabu78, CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/). The surrounding campus remains an approximation, not a surveyed 3D scan.</p>
           <a className="mt-2 inline-block text-xs font-semibold text-apple-blue hover:underline" href="https://msrit.edu/assets/admissions/brochure-2026.pdf" target="_blank" rel="noreferrer">Official MSRIT campus brochure</a>
         </div>
       </div>
