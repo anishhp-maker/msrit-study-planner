@@ -531,7 +531,7 @@ export function DroneRunView() {
       previousPosition.copy(state.position);
       drone.position.copy(state.position);
       drone.rotation.order = "YXZ";
-      drone.rotation.y = state.yaw;
+      drone.rotation.y = -state.yaw;
       drone.rotation.x = THREE.MathUtils.damp(drone.rotation.x, -pitchInput * 0.28, 7, dt);
       drone.rotation.z = THREE.MathUtils.damp(drone.rotation.z, -rollInput * 0.32, 7, dt);
       const rotors = drone.userData.rotors as THREE.Group[];
