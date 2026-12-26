@@ -201,6 +201,10 @@ function makeApexStyleBlock(scene: THREE.Scene, x: number, z: number, wall: THRE
   const darkBlue = new THREE.MeshStandardMaterial({ color: 0x153d58, roughness: 0.25, metalness: 0.28 });
   const black = new THREE.MeshStandardMaterial({ color: 0x202329, roughness: 0.78 });
   const bronze = new THREE.MeshStandardMaterial({ color: 0xb58a43, metalness: 0.62, roughness: 0.4 });
+  useCampusTexture(stone, "stone", 2, 2);
+  useCampusTexture(pale, "plaster", 2, 2);
+  useCampusTexture(blue, "glass", 2, 3);
+  useCampusTexture(darkBlue, "glass", 2, 3);
 
   // Distinctive central glazed tower, set back from the lower wings.
   addBox(12.8, 25.5, 14.5, 0, 13.1, -0.2, pale);
@@ -286,12 +290,13 @@ function makeApexStyleBlock(scene: THREE.Scene, x: number, z: number, wall: THRE
 function createTree(scene: THREE.Scene, x: number, z: number, scale: number, trunk: THREE.Material, leaves: THREE.Material) {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.23 * scale, 2.1 * scale, 5), trunk);
-  stem.position.y = 1.05 * scale;
-  group.add(stem);
-  const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15 * scale, 1), leaves);
-  crown.position.y = 2.55 * scale;
-  group.add(crown);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.15 * scale, 0.25 * scale, 2.25 * scale, 7), trunk);
+  stem.position.y = 1.12 * scale; stem.castShadow = true; group.add(stem);
+  const crownGeo = new THREE.IcosahedronGeometry(0.82 * scale, 1);
+  const clusters = [[0,2.55,0,1],[-0.52,2.35,0.12,0.76],[0.5,2.42,-0.08,0.82],[-0.18,3.08,-0.18,0.72],[0.22,2.9,0.42,0.7],[0.08,2.18,-0.48,0.68]];
+  clusters.forEach(([ox,oy,oz,size],i) => { const crown = new THREE.Mesh(crownGeo, leaves); crown.position.set(ox*scale,oy*scale,oz*scale); crown.scale.setScalar(size); crown.rotation.set(i*0.21,i*0.73,i*0.13); crown.castShadow=true; group.add(crown); });
+  const shrubGeo = new THREE.SphereGeometry(0.32*scale,7,5);
+  for(let i=0;i<3;i++){const shrub=new THREE.Mesh(shrubGeo,leaves);const a=i*Math.PI*2/3;shrub.position.set(Math.cos(a)*0.72*scale,0.28*scale,Math.sin(a)*0.72*scale);shrub.scale.y=0.72;group.add(shrub);}
   scene.add(group);
 }
 
@@ -388,6 +393,11 @@ function makeQuadrantThreeReferenceBlock(scene: THREE.Scene, x: number, z: numbe
   const darkGlass = new THREE.MeshStandardMaterial({ color: 0x142f42, roughness: 0.22, metalness: 0.3 });
   const shadow = new THREE.MeshStandardMaterial({ color: 0x333b40, roughness: 0.92 });
   const roof = new THREE.MeshStandardMaterial({ color: 0x8c5540, roughness: 0.95 });
+  useCampusTexture(wall, "plaster", 2, 2);
+  useCampusTexture(pale, "plaster", 2, 2);
+  useCampusTexture(stone, "stone", 2, 2);
+  useCampusTexture(glass, "glass", 2, 2);
+  useCampusTexture(darkGlass, "glass", 2, 2);
   const add = (w: number, h: number, d: number, px: number, py: number, pz: number, mat: THREE.Material) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     mesh.position.set(px, py, pz);
