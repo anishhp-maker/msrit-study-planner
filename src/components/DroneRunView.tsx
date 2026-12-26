@@ -433,7 +433,7 @@ export function DroneRunView() {
     const pointerMove = (event: PointerEvent) => {
       const drag = cameraDrag.current;
       if (!touchLookRef.current || !drag || drag.id !== event.pointerId) return;
-      state.yaw += (event.clientX - drag.x) * 0.008;
+      state.yaw -= (event.clientX - drag.x) * 0.008;
       cameraOrbit.current.pitch = THREE.MathUtils.clamp(cameraOrbit.current.pitch - (event.clientY - drag.y) * 0.006, -0.12, 0.95);
       drag.x = event.clientX; drag.y = event.clientY;
     };
