@@ -7,7 +7,6 @@ import { Camera, RotateCcw, Play, Pause, Timer, Gauge } from "lucide-react";
 type Stick = { x: number; y: number };
 type BuildingBox = { x: number; z: number; w: number; d: number; h: number };
 
-const PHOTO_URL = "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bb/M_S_Ramaiah_Institute_of_Technology_Apex_Block.jpg/1280px-M_S_Ramaiah_Institute_of_Technology_Apex_Block.jpg";
 const COURSE = [
   { name: "Apex Block", position: new THREE.Vector3(-20, 13, 28) },
   { name: "Architecture Block", position: new THREE.Vector3(23, 12, -29) },
