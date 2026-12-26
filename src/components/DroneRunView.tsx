@@ -7,7 +7,7 @@ import { Camera, RotateCcw, Play, Pause, Timer, Gauge, ArrowUp, ArrowDown } from
 type Stick = { x: number; y: number };
 type BuildingBox = { x: number; z: number; w: number; d: number; h: number };
 
-const PHOTO_URL = "https://upload.wikimedia.org/wikipedia/commons/b/bb/M_S_Ramaiah_Institute_of_Technology_Apex_Block.jpg";
+const PHOTO_URL = "https://upload.wikimedia.org/wikipedia/commons/thumb/b/bb/M_S_Ramaiah_Institute_of_Technology_Apex_Block.jpg/1280px-M_S_Ramaiah_Institute_of_Technology_Apex_Block.jpg";
 const COURSE = [
   { name: "Apex Block", position: new THREE.Vector3(-20, 13, 28) },
   { name: "Architecture Block", position: new THREE.Vector3(23, 12, -29) },
@@ -44,21 +44,25 @@ function makeBuilding(
   const windowRows = Math.min(6, floorCount);
   const columns = Math.min(10, Math.max(3, Math.floor(width / 2.5)));
   const windowGeo = new THREE.BoxGeometry(Math.max(0.55, width / columns * 0.54), 1.05, 0.08);
+  const windows = new THREE.InstancedMesh(windowGeo, glass, windowRows * columns * 2);
+  const windowTransform = new THREE.Object3D();
+  let windowIndex = 0;
   for (let row = 0; row < windowRows; row += 1) {
     for (let col = 0; col < columns; col += 1) {
-      const windowMesh = new THREE.Mesh(windowGeo, glass);
-      windowMesh.position.set(
-        -width / 2 + (width / (columns + 1)) * (col + 1),
-        1.6 + row * (height / windowRows),
-        depth / 2 + 0.055,
-      );
-      group.add(windowMesh);
-      const sideWindow = windowMesh.clone();
-      sideWindow.position.set(width / 2 + 0.055, windowMesh.position.y, -depth / 2 + (depth / (columns + 1)) * (col + 1));
-      sideWindow.rotation.y = Math.PI / 2;
-      group.add(sideWindow);
+      const y = 1.6 + row * (height / windowRows);
+      windowTransform.position.set(-width / 2 + (width / (columns + 1)) * (col + 1), y, depth / 2 + 0.055);
+      windowTransform.rotation.set(0, 0, 0);
+      windowTransform.updateMatrix();
+      windows.setMatrixAt(windowIndex++, windowTransform.matrix);
+
+      windowTransform.position.set(width / 2 + 0.055, y, -depth / 2 + (depth / (columns + 1)) * (col + 1));
+      windowTransform.rotation.set(0, Math.PI / 2, 0);
+      windowTransform.updateMatrix();
+      windows.setMatrixAt(windowIndex++, windowTransform.matrix);
     }
   }
+  windows.instanceMatrix.needsUpdate = true;
+  group.add(windows);
 
   if (photoTexture) {
     const photo = new THREE.Mesh(
