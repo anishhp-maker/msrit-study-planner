@@ -277,16 +277,15 @@ function StickControl({
 
 export function DroneRunView() {
   const host = useRef<HTMLDivElement>(null);
-  const leftStick = useRef<Stick>({ x: 0, y: 0 });
   const altitudeThrottle = useRef(0);
   const rightStick = useRef<Stick>({ x: 0, y: 0 });
   const keys = useRef<Set<string>>(new Set());
-  const [left, setLeft] = useState<Stick>({ x: 0, y: 0 });
   const [right, setRight] = useState<Stick>({ x: 0, y: 0 });
   const [altitudeLever, setAltitudeLever] = useState(0);
   const [ready, setReady] = useState(false);
   const [running, setRunning] = useState(false);
   const [cameraMode, setCameraMode] = useState<"chase" | "wide">("chase");
+  const [touchLook, setTouchLook] = useState(false);
   const [checkpoint, setCheckpoint] = useState(0);
   const [elapsed, setElapsed] = useState(0);
   const [altitude, setAltitude] = useState(8);
@@ -296,9 +295,11 @@ export function DroneRunView() {
   const [finished, setFinished] = useState(false);
   const runningRef = useRef(false);
   const cameraModeRef = useRef<"chase" | "wide">("chase");
+  const touchLookRef = useRef(false);
+  const cameraDrag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const cameraOrbit = useRef({ yaw: 0, pitch: 0.22 });
   const resetRequested = useRef(false);
 
-  const setLeftControl = useCallback((value: Stick) => { leftStick.current = value; setLeft(value); }, []);
   const setRightControl = useCallback((value: Stick) => { rightStick.current = value; setRight(value); }, []);
   const setAltitudeControl = useCallback((value: number) => { altitudeThrottle.current = value; setAltitudeLever(value); }, []);
 
@@ -424,9 +425,26 @@ export function DroneRunView() {
     };
     const keyUp = (event: KeyboardEvent) => keys.current.delete(event.key.toLowerCase());
     const clearKeys = () => keys.current.clear();
+    const pointerDown = (event: PointerEvent) => {
+      if (!touchLookRef.current) return;
+      cameraDrag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      try { container.setPointerCapture(event.pointerId); } catch {}
+    };
+    const pointerMove = (event: PointerEvent) => {
+      const drag = cameraDrag.current;
+      if (!touchLookRef.current || !drag || drag.id !== event.pointerId) return;
+      cameraOrbit.current.yaw -= (event.clientX - drag.x) * 0.008;
+      cameraOrbit.current.pitch = THREE.MathUtils.clamp(cameraOrbit.current.pitch + (event.clientY - drag.y) * 0.006, -0.12, 0.95);
+      drag.x = event.clientX; drag.y = event.clientY;
+    };
+    const pointerUp = (event: PointerEvent) => { if (cameraDrag.current?.id === event.pointerId) cameraDrag.current = null; };
     window.addEventListener("keydown", keyDown);
     window.addEventListener("keyup", keyUp);
     window.addEventListener("blur", clearKeys);
+    container.addEventListener("pointerdown", pointerDown);
+    container.addEventListener("pointermove", pointerMove);
+    container.addEventListener("pointerup", pointerUp);
+    container.addEventListener("pointercancel", pointerUp);
 
     const forward = new THREE.Vector3();
     const rightVector = new THREE.Vector3();
@@ -441,9 +459,7 @@ export function DroneRunView() {
       previous = now;
 
       const keyboard = keys.current;
-      const ls = leftStick.current;
       const rs = rightStick.current;
-      const yawInput = ls.x + (Number(keyboard.has("arrowright")) - Number(keyboard.has("arrowleft")));
       const throttleInput = altitudeThrottle.current + (Number(keyboard.has(" ")) - Number(keyboard.has("shift")));
       const pitchInput = -rs.y + (Number(keyboard.has("w")) - Number(keyboard.has("s")));
       const rollInput = rs.x + (Number(keyboard.has("d")) - Number(keyboard.has("a")));
@@ -458,7 +474,6 @@ export function DroneRunView() {
       }
 
       if (runningRef.current && !state.completed) {
-        state.yaw += yawInput * 1.75 * dt;
         forward.set(Math.sin(state.yaw), 0, -Math.cos(state.yaw));
         rightVector.set(Math.cos(state.yaw), 0, Math.sin(state.yaw));
 
@@ -527,11 +542,12 @@ export function DroneRunView() {
       });
 
       if (cameraModeRef.current === "chase") {
-        // Nose points along forward (-Z at zero yaw); chase camera stays behind the tail.
-        forward.set(Math.sin(state.yaw), 0, -Math.cos(state.yaw));
-        cameraPosition.copy(state.position).addScaledVector(forward, -18).add(new THREE.Vector3(0, 8.5, 0));
+        const orbitYaw = state.yaw + (touchLookRef.current ? cameraOrbit.current.yaw : 0);
+        const orbitPitch = touchLookRef.current ? cameraOrbit.current.pitch : 0.22;
+        const horizontal = Math.cos(orbitPitch) * 18;
+        cameraPosition.set(state.position.x - Math.sin(orbitYaw) * horizontal, state.position.y + 8.5 + Math.sin(orbitPitch) * 18, state.position.z + Math.cos(orbitYaw) * horizontal);
         camera.position.lerp(cameraPosition, 1 - Math.exp(-4.2 * dt));
-        cameraTarget.copy(state.position).addScaledVector(forward, 5).add(new THREE.Vector3(0, 0.8, 0));
+        cameraTarget.copy(state.position).add(new THREE.Vector3(0, 0.8, 0));
         camera.lookAt(cameraTarget);
       } else {
         camera.position.lerp(new THREE.Vector3(0, 105, 90), 1 - Math.exp(-2.2 * dt));
@@ -560,6 +576,10 @@ export function DroneRunView() {
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
       window.removeEventListener("blur", clearKeys);
+      container.removeEventListener("pointerdown", pointerDown);
+      container.removeEventListener("pointermove", pointerMove);
+      container.removeEventListener("pointerup", pointerUp);
+      container.removeEventListener("pointercancel", pointerUp);
       scene.traverse((object) => {
         if (object instanceof THREE.Mesh) {
           object.geometry.dispose();
@@ -597,7 +617,6 @@ export function DroneRunView() {
     setAltitude(8);
     setSpeed(0);
     setMessage("Reset the scene. Tap Start Flight when ready.");
-    setLeftControl({ x: 0, y: 0 });
     setRightControl({ x: 0, y: 0 });
     setAltitudeControl(0);
   };
@@ -624,11 +643,13 @@ export function DroneRunView() {
             <div className="mt-0.5 text-xs font-semibold">{finished ? "Course completed" : COURSE[Math.min(checkpoint, COURSE.length - 1)].name}</div>
             <div className="mt-1 text-[10px] text-white/65">{checkpoint + 1} / {COURSE.length}</div>
           </div>
-          <button type="button" onClick={() => { const next = cameraModeRef.current === "chase" ? "wide" : "chase"; cameraModeRef.current = next; setCameraMode(next); }} className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-slate-950/65 px-3 py-2 text-[11px] font-semibold text-white backdrop-blur-md"><Camera className="h-3.5 w-3.5" /> {cameraMode === "chase" ? "Wide view" : "Chase view"}</button>
+          <div className="absolute right-3 top-3 flex flex-col gap-2">
+            <button type="button" onClick={() => { const next = cameraModeRef.current === "chase" ? "wide" : "chase"; cameraModeRef.current = next; setCameraMode(next); }} className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-slate-950/65 px-3 py-2 text-[11px] font-semibold text-white backdrop-blur-md"><Camera className="h-3.5 w-3.5" /> {cameraMode === "chase" ? "Wide view" : "Chase view"}</button>
+            <button type="button" onClick={() => { const next = !touchLookRef.current; touchLookRef.current = next; setTouchLook(next); cameraOrbit.current = { yaw: 0, pitch: 0.22 }; }} className={"rounded-xl border px-3 py-2 text-[11px] font-semibold text-white backdrop-blur-md " + (touchLook ? "border-sky-300 bg-sky-600/80" : "border-white/20 bg-slate-950/65")}>{touchLook ? "Touch camera: ON" : "Touch camera: OFF"}</button>
+          </div>
           <div className="pointer-events-none absolute left-3 top-[86px] rounded-lg bg-slate-950/55 px-2.5 py-1.5 text-[10px] text-white/85 backdrop-blur">{message}</div>
 
           <div className="absolute inset-x-0 bottom-3 flex items-end justify-between gap-1 px-2 sm:px-5">
-            <StickControl label="Yaw joystick" side="Yaw" value={{ x: left.x, y: 0 }} onChange={(value) => setLeftControl({ x: value.x, y: 0 })} accent="linear-gradient(145deg,#4eb6ff,#1764b7)" />
             <AltitudeLever value={altitudeLever} onChange={setAltitudeControl} />
             <StickControl label="Pitch and roll joystick" side="Pitch · Roll" value={right} onChange={setRightControl} accent="linear-gradient(145deg,#6fe2b0,#15835d)" />
           </div>
@@ -637,7 +658,7 @@ export function DroneRunView() {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-white sm:px-5">
-          <p className="text-[11px] text-white/60">{best !== null ? "Personal best: " + best + "s" : "Best time will be saved on this device"} · WASD / arrows also supported</p>
+          <p className="text-[11px] text-white/60">{best !== null ? "Personal best: " + best + "s" : "Best time will be saved on this device"} · WASD also supported</p>
           <div className="flex gap-2">
             <button type="button" onClick={reset} className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 px-3 py-2 text-xs font-semibold text-white/80 hover:bg-white/10"><RotateCcw className="h-3.5 w-3.5" /> Reset</button>
             <button type="button" disabled={!ready} onClick={() => { if (running) { runningRef.current = false; setRunning(false); } else { start(); } }} className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current" />}{running ? "Pause" : "Start flight"}</button>
@@ -648,7 +669,7 @@ export function DroneRunView() {
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="apple-card p-4">
           <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Phone controls</h3>
-          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">Left stick: yaw. The centre altitude lever: climb and descend with proportional throttle. Right stick: pitch forward/back and roll left/right. The chase camera stays behind the drone tail while its nose points into the flight path. Use the camera toggle to switch between chase and overview views.</p>
+          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">Right stick: pitch forward/back and roll left/right. The centre altitude lever controls climb and descent. Yaw is fixed to the flight direction. Turn on Touch camera, then drag over the 3D scene with your finger to orbit the view. Use the camera toggle to switch between chase and overview views.</p>
         </div>
         <div className="apple-card p-4">
           <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Campus model & attribution</h3>
