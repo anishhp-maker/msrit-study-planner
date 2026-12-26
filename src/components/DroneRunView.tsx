@@ -9,9 +9,9 @@ type BuildingBox = { x: number; z: number; w: number; d: number; h: number };
 
 const PHOTO_URL = "https://upload.wikimedia.org/wikipedia/commons/b/bb/M_S_Ramaiah_Institute_of_Technology_Apex_Block.jpg";
 const COURSE = [
-  { name: "Apex Block", position: new THREE.Vector3(-20, 13, 12) },
-  { name: "Architecture Block", position: new THREE.Vector3(23, 12, -16) },
-  { name: "Multi Purpose Block", position: new THREE.Vector3(8, 10, 34) },
+  { name: "Apex Block", position: new THREE.Vector3(-20, 13, 28) },
+  { name: "Architecture Block", position: new THREE.Vector3(23, 12, -29) },
+  { name: "Multi Purpose Block", position: new THREE.Vector3(8, 10, 47) },
   { name: "Return to Apex", position: new THREE.Vector3(-20, 13, 12) },
 ];
 
@@ -197,6 +197,9 @@ export function DroneRunView() {
   const [best, setBest] = useState<number | null>(null);
   const [message, setMessage] = useState("Tap Start Flight to begin.");
   const [finished, setFinished] = useState(false);
+  const runningRef = useRef(false);
+  const cameraModeRef = useRef<"chase" | "wide">("chase");
+  const resetRequested = useRef(false);
 
   const setLeftControl = useCallback((value: Stick) => { leftStick.current = value; setLeft(value); }, []);
   const setRightControl = useCallback((value: Stick) => { rightStick.current = value; setRight(value); }, []);
@@ -359,7 +362,16 @@ export function DroneRunView() {
       const pitchInput = -rs.y + (Number(keyboard.has("w")) - Number(keyboard.has("s")));
       const rollInput = rs.x + (Number(keyboard.has("d")) - Number(keyboard.has("a")));
 
-      if (running && !state.completed) {
+      if (resetRequested.current) {
+        state.position.set(-20, 8, 48);
+        state.velocity.set(0, 0, 0);
+        state.yaw = 0; state.pitch = 0; state.roll = 0;
+        state.elapsed = 0; state.checkpoint = 0; state.completed = false;
+        resetRequested.current = false;
+        checkpointMeshes.forEach((mesh, index) => { mesh.visible = index === 0; });
+      }
+
+      if (runningRef.current && !state.completed) {
         state.yaw += yawInput * 1.75 * dt;
         forward.set(Math.sin(state.yaw), 0, -Math.cos(state.yaw));
         rightVector.set(Math.cos(state.yaw), 0, Math.sin(state.yaw));
@@ -391,13 +403,13 @@ export function DroneRunView() {
           state.velocity.y = Math.max(0, state.velocity.y);
         }
 
-        if (!state.startedAt) state.startedAt = now;
-        state.elapsed = (now - state.startedAt) / 1000;
+        state.elapsed += dt;
         const target = COURSE[state.checkpoint].position;
         if (state.position.distanceTo(target) < 5.2) {
           state.checkpoint += 1;
           if (state.checkpoint >= COURSE.length) {
             state.completed = true;
+            runningRef.current = false;
             setRunning(false);
             setFinished(true);
             const time = Math.floor(state.elapsed);
@@ -428,7 +440,7 @@ export function DroneRunView() {
         mesh.rotation.z += dt * (index === state.checkpoint ? 0.65 : 0.25);
       });
 
-      if (cameraMode === "chase") {
+      if (cameraModeRef.current === "chase") {
         forward.set(Math.sin(state.yaw), 0, -Math.cos(state.yaw));
         cameraPosition.copy(state.position).addScaledVector(forward, -15).add(new THREE.Vector3(0, 7.5, 0));
         camera.position.lerp(cameraPosition, 1 - Math.exp(-4.2 * dt));
@@ -441,7 +453,7 @@ export function DroneRunView() {
 
       if (now - hudAt > 180) {
         hudAt = now;
-        if (running) {
+        if (runningRef.current) {
           setAltitude(Math.round(state.position.y));
           setSpeed(Math.round(state.velocity.length() * 3.6));
           setElapsed(Math.floor(state.elapsed));
@@ -475,19 +487,23 @@ export function DroneRunView() {
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [cameraMode, running]);
+  }, []);
 
   const start = () => {
     if (finished) {
+      resetRequested.current = true;
       setFinished(false);
       setCheckpoint(0);
       setElapsed(0);
       setMessage("New run started.");
     }
+    runningRef.current = true;
     setRunning(true);
     setMessage("Flight active — fly through the glowing rings.");
   };
   const reset = () => {
+    runningRef.current = false;
+    resetRequested.current = true;
     setRunning(false);
     setFinished(false);
     setCheckpoint(0);
@@ -521,7 +537,7 @@ export function DroneRunView() {
             <div className="mt-0.5 text-xs font-semibold">{finished ? "Course completed" : COURSE[Math.min(checkpoint, COURSE.length - 1)].name}</div>
             <div className="mt-1 text-[10px] text-white/65">{checkpoint + 1} / {COURSE.length}</div>
           </div>
-          <button type="button" onClick={() => setCameraMode((mode) => mode === "chase" ? "wide" : "chase")} className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-slate-950/65 px-3 py-2 text-[11px] font-semibold text-white backdrop-blur-md"><Camera className="h-3.5 w-3.5" /> {cameraMode === "chase" ? "Wide view" : "Chase view"}</button>
+          <button type="button" onClick={() => { const next = cameraModeRef.current === "chase" ? "wide" : "chase"; cameraModeRef.current = next; setCameraMode(next); }} className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-slate-950/65 px-3 py-2 text-[11px] font-semibold text-white backdrop-blur-md"><Camera className="h-3.5 w-3.5" /> {cameraMode === "chase" ? "Wide view" : "Chase view"}</button>
           <div className="pointer-events-none absolute left-3 top-[86px] rounded-lg bg-slate-950/55 px-2.5 py-1.5 text-[10px] text-white/85 backdrop-blur">{message}</div>
 
           <div className="absolute inset-x-0 bottom-3 flex items-end justify-between px-3 sm:px-5">
@@ -543,7 +559,7 @@ export function DroneRunView() {
           <p className="text-[11px] text-white/60">{best !== null ? "Personal best: " + best + "s" : "Best time will be saved on this device"} · WASD / arrows also supported</p>
           <div className="flex gap-2">
             <button type="button" onClick={reset} className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 px-3 py-2 text-xs font-semibold text-white/80 hover:bg-white/10"><RotateCcw className="h-3.5 w-3.5" /> Reset</button>
-            <button type="button" disabled={!ready} onClick={() => running ? setRunning(false) : start()} className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current" />}{running ? "Pause" : "Start flight"}</button>
+            <button type="button" disabled={!ready} onClick={() => { if (running) { runningRef.current = false; setRunning(false); } else { start(); } }} className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current" />}{running ? "Pause" : "Start flight"}</button>
           </div>
         </div>
       </div>
