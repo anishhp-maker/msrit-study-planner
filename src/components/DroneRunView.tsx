@@ -358,6 +358,113 @@ function createApexQuadrangle(scene: THREE.Scene, x: number, z: number) {
   }
 }
 
+
+function makeQuadrantThreeReferenceBlock(scene: THREE.Scene, x: number, z: number) {
+  // Photo-led reconstruction of the visible academic-block elevation:
+  // pale wall panels, dark horizontal stone bands, repeated window bays,
+  // and a projecting blue-glass upper volume supported by white columns.
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  const wall = new THREE.MeshStandardMaterial({ color: 0xd8d7d0, roughness: 0.88 });
+  const pale = new THREE.MeshStandardMaterial({ color: 0xe5e2d9, roughness: 0.9 });
+  const stone = new THREE.MeshStandardMaterial({ color: 0x656b6d, roughness: 0.9 });
+  const glass = new THREE.MeshStandardMaterial({ color: 0x276b8b, roughness: 0.2, metalness: 0.35 });
+  const darkGlass = new THREE.MeshStandardMaterial({ color: 0x142f42, roughness: 0.22, metalness: 0.3 });
+  const shadow = new THREE.MeshStandardMaterial({ color: 0x333b40, roughness: 0.92 });
+  const roof = new THREE.MeshStandardMaterial({ color: 0x8c5540, roughness: 0.95 });
+  const add = (w: number, h: number, d: number, px: number, py: number, pz: number, mat: THREE.Material) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    mesh.position.set(px, py, pz);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+
+  const width = 40;
+  const depth = 27;
+  const height = 17.2;
+  add(width, height, depth, 0, height / 2, 0, wall);
+  // Broad charcoal stone courses divide the pale façade into clear storeys.
+  for (const y of [0.65, 4.35, 8.15, 11.95, 16.7]) {
+    add(width + 0.45, 0.42, depth + 0.4, 0, y, 0, stone);
+  }
+  add(width + 0.9, 0.5, depth + 0.8, 0, 17.35, 0, pale);
+
+  // Left-hand elevation: four rows of paired rectangular windows with pale piers.
+  const leftStart = -18.2;
+  for (let floor = 0; floor < 4; floor++) {
+    const y = 2.45 + floor * 3.78;
+    for (let bay = 0; bay < 5; bay++) {
+      const px = leftStart + bay * 3.35;
+      add(2.25, 1.72, 0.16, px, y, depth / 2 + 0.1, glass);
+      add(0.1, 1.9, 0.18, px - 1.18, y, depth / 2 + 0.18, stone);
+      add(0.1, 1.9, 0.18, px + 1.18, y, depth / 2 + 0.18, stone);
+      add(2.3, 0.12, 0.2, px, y - 0.94, depth / 2 + 0.18, pale);
+      add(2.3, 0.12, 0.2, px, y + 0.94, depth / 2 + 0.18, pale);
+      add(0.09, 1.65, 0.22, px, y, depth / 2 + 0.2, pale);
+    }
+  }
+
+  // Right side is the characteristic cantilevered glass volume.
+  add(18.6, 4.15, 9.2, 10.3, 13.65, -1.2, glass);
+  add(18.9, 0.24, 9.45, 10.3, 11.55, -1.2, pale);
+  add(19.2, 0.34, 9.7, 10.3, 15.82, -1.2, pale);
+  for (let i = 0; i <= 8; i++) {
+    const px = 1.1 + i * 2.3;
+    add(0.13, 4.0, 0.18, px, 13.65, 3.48, darkGlass);
+  }
+  add(18.6, 0.16, 0.2, 10.3, 13.65, 3.55, pale);
+  add(18.6, 0.16, 0.2, 10.3, 15.55, 3.55, pale);
+
+  // Open ground-level bay below the projecting volume, with structural columns.
+  add(18.5, 0.35, 9.6, 10.3, 11.35, -1.2, pale);
+  for (const px of [2.2, 8.3, 14.4, 18.5]) {
+    add(0.62, 10.9, 0.72, px, 5.45, 2.65, pale);
+  }
+  add(18.7, 0.35, 9.8, 10.3, 0.55, -1.2, stone);
+  // Dark recessed lobby and wide stair flight.
+  add(10.5, 3.1, 0.22, 10.2, 2.15, depth / 2 + 0.14, darkGlass);
+  for (let step = 0; step < 5; step++) {
+    add(13.5 - step * 0.7, 0.2, 0.75, 9.7, 0.1 + step * 0.2, depth / 2 + 1.0 + step * 0.72, stone);
+  }
+
+  // Side elevation repeats the window rhythm rather than leaving blank boxes.
+  for (const side of [-1, 1]) {
+    for (let floor = 0; floor < 4; floor++) {
+      for (let bay = 0; bay < 3; bay++) {
+        const pz = -8.4 + bay * 8.2;
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.65, 2.35), glass);
+        win.position.set(side * (width / 2 + 0.09), 2.45 + floor * 3.78, pz);
+        group.add(win);
+      }
+    }
+    add(0.32, height, 0.38, side * (width / 2 - 0.18), height / 2, 0, pale);
+  }
+
+  // Rooftop parapet, service housings and ventilation units.
+  add(width + 0.5, 0.5, depth + 0.5, 0, 17.55, 0, stone);
+  add(9.0, 1.55, 7.0, -11.5, 18.55, -4.0, pale);
+  for (let i = 0; i < 4; i++) add(1.1, 0.8, 1.2, 5 + i * 3.2, 18.2, -7.5, shadow);
+
+  // Low red-tiled campus pavilion roofs and planted edge visible in the reference.
+  for (const px of [-14, 15]) {
+    const hut = new THREE.Group();
+    const base = new THREE.Mesh(new THREE.BoxGeometry(5.8, 2.2, 4.4), pale);
+    base.position.y = 1.1;
+    hut.add(base);
+    const roofShape = new THREE.Shape();
+    roofShape.moveTo(-3.3, 0); roofShape.lineTo(0, 1.8); roofShape.lineTo(3.3, 0); roofShape.closePath();
+    const roofMesh = new THREE.Mesh(new THREE.ExtrudeGeometry(roofShape, { depth: 4.9, bevelEnabled: false }), roof);
+    roofMesh.position.set(0, 2.2, -2.45);
+    hut.add(roofMesh);
+    hut.position.set(px, 0, -20);
+    group.add(hut);
+  }
+
+  scene.add(group);
+}
+
 function createDrone(scene: THREE.Scene) {
   const drone = new THREE.Group();
   const dark = new THREE.MeshStandardMaterial({ color: 0x172235, roughness: 0.55, metalness: 0.35 });
@@ -608,7 +715,7 @@ export function DroneRunView() {
     makeDetailedCampusBlock(scene, 48, 82, 42, 29, 20, wall, trim, glass, "Lecture Hall Complex (LHC)", "terracotta");
     makeDetailedCampusBlock(scene, -64, 73, 29, 23, 16, lightWall, trim, glass, "Architecture Block", "terracotta");
     makeDetailedCampusBlock(scene, 12, 101, 34, 25, 17, wall, trim, glass, "Research & Development Block", "glass");
-    makeDetailedCampusBlock(scene, -67, -43, 34, 25, 12, lightWall, trim, glass, "Workshop Block", "industrial");
+    makeQuadrantThreeReferenceBlock(scene, -67, -43);
     makeDetailedCampusBlock(scene, 48, -43, 23, 19, 9, wall, trim, glass, "Heritage Block", "heritage");
     makeDetailedCampusBlock(scene, -5, -91, 44, 30, 12, lightWall, trim, glass, "Sports & Fitness Block", "industrial");
     makeDetailedCampusBlock(scene, 78, 42, 18, 16, 10, wall, trim, glass, "Bhaskara Block", "heritage");
@@ -621,7 +728,7 @@ export function DroneRunView() {
       { x: 48, z: 82, w: 44, d: 31, h: 21 },
       { x: -64, z: 73, w: 31, d: 25, h: 17 },
       { x: 12, z: 101, w: 36, d: 27, h: 18 },
-      { x: -67, z: -43, w: 36, d: 27, h: 13 },
+      { x: -67, z: -43, w: 42, d: 30, h: 19 },
       { x: 48, z: -43, w: 25, d: 21, h: 10 },
       { x: -5, z: -91, w: 46, d: 32, h: 13 },
       { x: 78, z: 42, w: 20, d: 18, h: 11 },
@@ -959,7 +1066,7 @@ export function DroneRunView() {
         </div>
         <div className="apple-card p-4">
           <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Campus model & attribution</h3>
-          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">The chase camera now sits close behind the aircraft with smoother tracking. The drone has a carbon-frame quad layout, motor bells, landing skids, gimbal camera, battery pack, antenna and navigation LEDs. The campus uses metre-based estimated footprints and heights, with a 0.7 m-class drone model and a 1.72 m human scale reference. Apex is placed at the upper-right edge of the square quadrangle and its entrance is rotated diagonally toward the quadrangle centre. ESB, DES, LHC, Architecture, R&D, Workshop, Heritage, Sports & Fitness and Bhaskara have distinct 3D façades, window grids, roof plant, entrances and steps. Dimensions are informed by published block areas and online photographs, not surveyed architectural drawings.</p>
+          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">The chase camera now sits close behind the aircraft with smoother tracking. The drone has a carbon-frame quad layout, motor bells, landing skids, gimbal camera, battery pack, antenna and navigation LEDs. The campus uses metre-based estimated footprints and heights, with a 0.7 m-class drone model and a 1.72 m human scale reference. Apex is placed at the upper-right edge of the square quadrangle and its entrance is rotated diagonally toward the quadrangle centre. ESB, DES, LHC, Architecture, R&D, The bottom-left quadrant academic block now has a photo-led façade reconstruction with repeated window bays, dark horizontal stone bands, a projecting blue-glass upper volume, open structural columns, recessed lobby, broad stairs and roof details. Heritage, Sports & Fitness and Bhaskara retain distinct 3D façades. Dimensions are informed by published block areas and online photographs, not surveyed architectural drawings.</p>
           <a className="mt-2 inline-block text-xs font-semibold text-apple-blue hover:underline" href="https://msrit.edu/assets/admissions/brochure-2026.pdf" target="_blank" rel="noreferrer">Official MSRIT campus brochure</a>
         </div>
       </div>
