@@ -301,6 +301,57 @@ function createTree(scene: THREE.Scene, x: number, z: number, scale: number, tru
 }
 
 
+function makeDESBlock(scene: THREE.Scene, x: number, z: number, wall: THREE.Material, trim: THREE.Material) {
+  // Dedicated four-storey DES wing: long academic bar, pale plaster panels,
+  // dark floor bands/end piers, repeated blue-grey windows and roof services.
+  // Estimated geometry pending measured architectural elevations.
+  const g=new THREE.Group(); g.position.set(x,0,z);
+  const pale=new THREE.MeshStandardMaterial({color:0xd7d2c8,roughness:0.9});
+  const stone=new THREE.MeshStandardMaterial({color:0x62696d,roughness:0.92});
+  const blue=new THREE.MeshStandardMaterial({color:0x315f76,roughness:0.28,metalness:0.22});
+  const dark=new THREE.MeshStandardMaterial({color:0x263d4a,roughness:0.3});
+  useCampusTexture(pale,"plaster",2,8); useCampusTexture(stone,"stone",2,8); useCampusTexture(blue,"glass",1,6);
+  const W=24,D=88,H=18.2,F=4;
+  const add=(w:number,h:number,d:number,px:number,py:number,pz:number,m:THREE.Material)=>{
+    const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m); o.position.set(px,py,pz); o.castShadow=true; o.receiveShadow=true; g.add(o); return o;
+  };
+  add(W,H,D,0,H/2,0,pale); add(W+0.8,0.6,D+0.8,0,0.3,0,trim);
+  for(let f=1;f<F;f++) add(W+0.5,0.34,D+0.5,0,f*H/F,0,stone);
+  add(W+1,0.65,D+1,0,H+0.25,0,stone);
+  for(const side of [-1,1]){
+    add(0.9,H,D+0.25,side*(W/2-0.45),H/2,0,stone);
+    for(let b=0;b<=10;b++) add(0.22,H-1,0.38,side*(W/2-0.16),H/2,-D/2+b*D/10,trim);
+  }
+  const geo=new THREE.BoxGeometry(0.14,1.55,1.95);
+  const inst=new THREE.InstancedMesh(geo,blue,(F-1)*2*25); const dummy=new THREE.Object3D(); let n=0;
+  for(let f=0;f<F-1;f++) for(const side of [-1,1]) for(let b=0;b<25;b++){
+    dummy.position.set(side*(W/2+0.09),2.8+f*4.05,-D/2+2.1+b*3.5); dummy.updateMatrix(); inst.setMatrixAt(n++,dummy.matrix);
+  }
+  inst.instanceMatrix.needsUpdate=true; g.add(inst);
+  for(const end of [-1,1]) for(let f=0;f<F-1;f++) for(let b=0;b<5;b++)
+    add(1.7,1.5,0.13,-8.2+b*4.1,2.8+f*4.05,end*(D/2+0.08),blue);
+  // Recessed side entrance, canopy, columns and steps.
+  add(8.5,2.9,0.16,-W/2-0.1,1.65,8.5,dark);
+  add(10.2,0.42,4.8,-W/2-1.2,3.05,8.5,trim);
+  for(const zz of [6.6,10.4]){const c=new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.22,3,8),pale);c.position.set(-W/2-1.2,1.5,zz);g.add(c);}
+  for(let i=0;i<3;i++) add(10.8-i*0.6,0.2,0.75,-W/2-1.2,0.1+i*0.2,11.3+i*0.62,stone);
+  add(5.4,2.6,0.16,W/2+0.1,1.5,-23,dark); add(7.2,0.38,3.2,W/2+1,2.9,-23,trim);
+  add(7.5,1.5,10,-4,H+1.05,-27,trim);
+  for(let i=0;i<5;i++) add(1.1,0.75,1.2,3+i*1.5,H+0.75,27,stone);
+  add(6.8,0.7,0.18,-W/2-0.2,4.9,8.5,stone).name="DES Block";
+  scene.add(g);
+  // Covered pedestrian link physically joins the DES entrance to Apex-side circulation.
+  const link=new THREE.Group();
+  const deck=new THREE.Mesh(new THREE.BoxGeometry(7.5,0.35,5.2),pale); deck.position.set(0,2.9,0); link.add(deck);
+  const roof=new THREE.Mesh(new THREE.BoxGeometry(7.8,0.28,5.5),stone); roof.position.set(0,5,0); link.add(roof);
+  for(const px of [-3.35,3.35]) for(const pz of [-2.25,2.25]){
+    const c=new THREE.Mesh(new THREE.BoxGeometry(0.2,2,0.2),trim); c.position.set(px,3.9,pz); link.add(c);
+  }
+  const glazing=new THREE.Mesh(new THREE.BoxGeometry(7.2,1.45,0.08),blue); glazing.position.set(0,3.95,-2.52); link.add(glazing);
+  link.position.set(39.2,0,12.5); scene.add(link);
+}
+
+
 function createApexQuadrangle(scene: THREE.Scene, x: number, z: number) {
   const paver = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
   useCampusTexture(paver, "paver", 2, 2);
@@ -743,7 +794,7 @@ export function DroneRunView() {
     // Distinct block footprints, heights and façade treatments. Dimensions are
     // estimated from published built-up areas and photo references.
     makeDetailedCampusBlock(scene, -62, 4, 42, 27, 22, wall, trim, glass, "Engineering Sciences Block (ESB)", "glass");
-    // DES Block: elongated wing directly alongside the Apex complex. Its long axis\n    // runs north-south beside the central square, spanning the upper and lower\n    // right-hand quadrants. Footprint remains an estimate, not a surveyed plan.\n    makeDetailedCampusBlock(scene, 58, 40, 30, 92, 18, lightWall, trim, glass, "DES Block", "stone");
+    // Dedicated DES Block model and covered connection to Apex.\n    makeDESBlock(scene, 55, 40, lightWall, trim);
     makeDetailedCampusBlock(scene, 82, 112, 42, 29, 20, wall, trim, glass, "Lecture Hall Complex (LHC)", "terracotta");
     makeDetailedCampusBlock(scene, -64, 73, 29, 23, 16, lightWall, trim, glass, "Architecture Block", "terracotta");
     makeDetailedCampusBlock(scene, 12, 101, 34, 25, 17, wall, trim, glass, "Research & Development Block", "glass");
@@ -756,7 +807,7 @@ export function DroneRunView() {
     const collisionBoxes: BuildingBox[] = [
       { x: 12, z: 4, w: 54, d: 31, h: 28 },
       { x: -62, z: 4, w: 44, d: 29, h: 23 },
-      { x: 58, z: 40, w: 32, d: 94, h: 19 },
+      { x: 55, z: 40, w: 26, d: 90, h: 19 },\n      { x: 39.2, z: 12.5, w: 8.5, d: 6.2, h: 5.5 },
       { x: 82, z: 112, w: 44, d: 31, h: 21 },
       { x: -64, z: 73, w: 31, d: 25, h: 17 },
       { x: 12, z: 101, w: 36, d: 27, h: 18 },
@@ -803,7 +854,7 @@ export function DroneRunView() {
     // Pedestrian paths connect the main blocks without cutting through the square.
     const footpathMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
     useCampusTexture(footpathMat, "paver", 1, 8);
-    for (const [px, pz, w, d] of [[-62, 25, 4, 34], [40, 38, 4, 94], [48, 59, 4, 24], [-64, 49, 4, 28], [12, 66, 4, 24], [-5, -65, 4, 42], [40, 8, 16, 4], [40, 49, 16, 4], [40, 88, 16, 4], [58, -4, 4, 18], [58, 84, 4, 18]] as const) {
+    for (const [px, pz, w, d] of [[-62, 25, 4, 34], [38.5, 38, 3, 88], [70, 40, 4, 94], [-64, 49, 4, 28], [12, 66, 4, 24], [-5, -65, 4, 42], [55, -8, 30, 3.5], [55, 89, 30, 3.5], [39.2, 12.5, 7.5, 5.2]] as const) {
       const walk = new THREE.Mesh(new THREE.PlaneGeometry(w, d), footpathMat);
       walk.rotation.x = -Math.PI / 2; walk.position.set(px, -0.045, pz); scene.add(walk);
     }
