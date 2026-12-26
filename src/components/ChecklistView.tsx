@@ -20,7 +20,7 @@ export function ChecklistView({ checklist, onToggleTopic }: ChecklistViewProps) 
     return {
       id: subject.id,
       title: `${subject.code} — ${subject.name}`,
-      subtitle: `${subject.credits} Credits · Attendance ${subject.attendance}% · Next Exam ${subject.examDate}`,
+      subtitle: `${subject.credits} Credits · Syllabus progress`,
       badge: `${doneCount}/${topics.length} (${pct}%)`,
       accentColor: subject.color,
       content: (
@@ -78,7 +78,7 @@ export function ChecklistView({ checklist, onToggleTopic }: ChecklistViewProps) 
             Syllabus Checklist
           </h2>
           <p className="text-sm text-apple-subtle-light dark:text-apple-subtle-dark">
-            Track module mastery across Maths, Physics, Soft Skills, and C-Programming.
+            Mark modules complete as you study. Your progress updates the CIE readiness estimate and analytics.
           </p>
         </div>
       </div>
