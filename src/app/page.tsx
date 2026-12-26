@@ -8,7 +8,9 @@ import {
   INITIAL_QUIZ_RESULTS,
   INITIAL_TASKS,
   QUIZZES,
+  SUBJECTS,
 } from "@/data/mockData";
+import { calculateReadiness } from "@/lib/readiness";
 import { useStorage } from "@/hooks/useStorage";
 import { DynamicBackground } from "@/components/DynamicBackground";
 import { Navbar } from "@/components/Navbar";
@@ -26,7 +28,7 @@ import { MotionButton } from "@/components/MotionButton";
 const PAGE_META: Record<TabKey, { title: string; subtitle: string }> = {
   overview: {
     title: "Overview",
-    subtitle: "CIE readiness, today's priorities, and score planning.",
+    subtitle: "Live CIE readiness, today's priorities, and your academic progress.",
   },
   planner: {
     title: "Planner",
@@ -34,7 +36,7 @@ const PAGE_META: Record<TabKey, { title: string; subtitle: string }> = {
   },
   checklist: {
     title: "Syllabus",
-    subtitle: "Track module completion across Maths, Physics, Soft Skills & C-Programming.",
+    subtitle: "Track module completion across your semester subjects.",
   },
   tests: {
     title: "Practice Tests",
@@ -42,7 +44,7 @@ const PAGE_META: Record<TabKey, { title: string; subtitle: string }> = {
   },
   analytics: {
     title: "Analytics",
-    subtitle: "Weekly study consistency, quiz accuracy, and internal scores.",
+    subtitle: "Metrics calculated from your completed tests, tasks, and syllabus.",
   },
   campus: {
     title: "Campus Map",
@@ -53,41 +55,55 @@ const PAGE_META: Record<TabKey, { title: string; subtitle: string }> = {
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
   const [isDark, setIsDark] = useStorage<boolean>("msrit-theme-dark", false);
-  const [tasks, setTasks] = useStorage<StudyTask[]>("msrit-tasks-v2", INITIAL_TASKS);
-  const [checklist, setChecklist] = useStorage<ChecklistTopic[]>("msrit-checklist-v2", INITIAL_CHECKLIST);
-  const [results, setResults] = useStorage<QuizResult[]>("msrit-quiz-results-v2", INITIAL_QUIZ_RESULTS);
+  // v3 keys deliberately start a clean progress record; legacy sample values under v2 are not imported.
+  const [tasks, setTasks] = useStorage<StudyTask[]>("msrit-tasks-v3", INITIAL_TASKS);
+  const [checklist, setChecklist] = useStorage<ChecklistTopic[]>(
+    "msrit-checklist-v3",
+    INITIAL_CHECKLIST,
+  );
+  const [results, setResults] = useStorage<QuizResult[]>(
+    "msrit-quiz-results-v3",
+    INITIAL_QUIZ_RESULTS,
+  );
   const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(null);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", isDark);
   }, [isDark]);
 
+  const readiness = calculateReadiness(SUBJECTS, QUIZZES, checklist, tasks, results);
+
   const handleAddTask = (task: Omit<StudyTask, "id" | "completed">) => {
     setTasks((prev) => [{ ...task, id: `t-${Date.now()}`, completed: false }, ...prev]);
   };
 
   const handleToggleTask = (id: string) => {
-    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t)));
+    setTasks((prev) => prev.map((task) => (task.id === id ? { ...task, completed: !task.completed } : task)));
   };
 
   const handleDeleteTask = (id: string) => {
-    setTasks((prev) => prev.filter((t) => t.id !== id));
+    setTasks((prev) => prev.filter((task) => task.id !== id));
   };
 
   const handleToggleTopic = (id: string) => {
-    setChecklist((prev) => prev.map((c) => (c.id === id ? { ...c, completed: !c.completed } : c)));
+    setChecklist((prev) =>
+      prev.map((topic) => (topic.id === id ? { ...topic, completed: !topic.completed } : topic)),
+    );
   };
 
   const handleQuizComplete = (quizId: string, score: number, total: number) => {
-    setResults((prev) => [{ quizId, score, total, completedAt: "Just now" }, ...prev]);
+    const completedAt = new Date().toLocaleString();
+    setResults((prev) => [{ quizId, score, total, completedAt }, ...prev]);
   };
 
+  const completedTopics = checklist.filter((topic) => topic.completed).length;
+  const pendingTasks = tasks
+    .filter((task) => !task.completed)
+    .slice(0, 4)
+    .map((task) => `${task.subjectCode}: ${task.title}`)
+    .join("; ");
+  const studyContext = `CIE readiness: ${readiness.overall}%. Completed syllabus topics: ${completedTopics}/${checklist.length}. Completed tests: ${results.length}. Pending tasks: ${pendingTasks || "None"}.`;
   const meta = PAGE_META[activeTab];
-
-  const completedTopics = checklist.filter((c) => c.completed).length;
-  const readinessPct = Math.round((completedTopics / Math.max(1, checklist.length)) * 100);
-  const pendingTasks = tasks.filter((t) => !t.completed).slice(0, 4).map((t) => `${t.subjectCode}: ${t.title}`).join("; ");
-  const studyContext = `Readiness: ${readinessPct}% (${completedTopics}/${checklist.length} modules). Pending tasks: ${pendingTasks || "None"}.`;
 
   return (
     <div className="relative min-h-screen">
@@ -96,7 +112,7 @@ export default function HomePage() {
         activeTab={activeTab}
         onTabChange={setActiveTab}
         isDark={isDark}
-        onToggleTheme={() => setIsDark((d) => !d)}
+        onToggleTheme={() => setIsDark((dark) => !dark)}
       />
 
       <main className="mx-auto max-w-[1120px] px-6 pb-14 pt-7">
@@ -119,6 +135,8 @@ export default function HomePage() {
           <OverviewView
             tasks={tasks}
             checklist={checklist}
+            results={results}
+            readiness={readiness}
             onAddTask={handleAddTask}
             onToggleTask={handleToggleTask}
             onDeleteTask={handleDeleteTask}
@@ -151,14 +169,16 @@ export default function HomePage() {
           <PracticeTestsView results={results} onLaunchQuiz={setActiveQuiz} />
         )}
 
-        {activeTab === "analytics" && <AnalyticsView checklist={checklist} results={results} />}
+        {activeTab === "analytics" && (
+          <AnalyticsView checklist={checklist} tasks={tasks} results={results} readiness={readiness} />
+        )}
 
         {activeTab === "campus" && <CampusMapCard />}
       </main>
 
       <footer className="mx-auto flex max-w-[1120px] flex-wrap justify-between gap-2 border-t border-apple-border-light px-6 py-5 text-xs text-apple-subtle-light dark:border-apple-border-dark dark:text-apple-subtle-dark">
         <span>MSRIT Study Planner · Semester I</span>
-        <span>Data stored locally in browser</span>
+        <span>Academic progress stored locally in this browser</span>
       </footer>
 
       <QuizPlayerModal
