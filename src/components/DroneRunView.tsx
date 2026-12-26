@@ -794,7 +794,8 @@ export function DroneRunView() {
     // Distinct block footprints, heights and façade treatments. Dimensions are
     // estimated from published built-up areas and photo references.
     makeDetailedCampusBlock(scene, -62, 4, 42, 27, 22, wall, trim, glass, "Engineering Sciences Block (ESB)", "glass");
-    // Dedicated DES Block model and covered connection to Apex.\n    makeDESBlock(scene, 55, 40, lightWall, trim);
+    // Dedicated DES Block model and covered connection to Apex.
+    makeDESBlock(scene, 55, 40, lightWall, trim);
     makeDetailedCampusBlock(scene, 82, 112, 42, 29, 20, wall, trim, glass, "Lecture Hall Complex (LHC)", "terracotta");
     makeDetailedCampusBlock(scene, -64, 73, 29, 23, 16, lightWall, trim, glass, "Architecture Block", "terracotta");
     makeDetailedCampusBlock(scene, 12, 101, 34, 25, 17, wall, trim, glass, "Research & Development Block", "glass");
@@ -807,7 +808,8 @@ export function DroneRunView() {
     const collisionBoxes: BuildingBox[] = [
       { x: 12, z: 4, w: 54, d: 31, h: 28 },
       { x: -62, z: 4, w: 44, d: 29, h: 23 },
-      { x: 55, z: 40, w: 26, d: 90, h: 19 },\n      { x: 39.2, z: 12.5, w: 8.5, d: 6.2, h: 5.5 },
+      { x: 55, z: 40, w: 26, d: 90, h: 19 },
+      { x: 39.2, z: 12.5, w: 8.5, d: 6.2, h: 5.5 },
       { x: 82, z: 112, w: 44, d: 31, h: 21 },
       { x: -64, z: 73, w: 31, d: 25, h: 17 },
       { x: 12, z: 101, w: 36, d: 27, h: 18 },
