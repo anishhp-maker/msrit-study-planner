@@ -743,27 +743,27 @@ export function DroneRunView() {
     // Distinct block footprints, heights and façade treatments. Dimensions are
     // estimated from published built-up areas and photo references.
     makeDetailedCampusBlock(scene, -62, 4, 42, 27, 22, wall, trim, glass, "Engineering Sciences Block (ESB)", "glass");
-    // DES Block: elongated wing directly alongside the Apex complex. Its long axis\n    // runs north-south beside the central square, spanning the upper and lower\n    // right-hand quadrants. Footprint remains an estimate, not a surveyed plan.\n    makeDetailedCampusBlock(scene, 49, 40, 30, 92, 18, lightWall, trim, glass, "DES Block", "stone");
-    makeDetailedCampusBlock(scene, 48, 82, 42, 29, 20, wall, trim, glass, "Lecture Hall Complex (LHC)", "terracotta");
+    // DES Block: elongated wing directly alongside the Apex complex. Its long axis\n    // runs north-south beside the central square, spanning the upper and lower\n    // right-hand quadrants. Footprint remains an estimate, not a surveyed plan.\n    makeDetailedCampusBlock(scene, 58, 40, 30, 92, 18, lightWall, trim, glass, "DES Block", "stone");
+    makeDetailedCampusBlock(scene, 82, 112, 42, 29, 20, wall, trim, glass, "Lecture Hall Complex (LHC)", "terracotta");
     makeDetailedCampusBlock(scene, -64, 73, 29, 23, 16, lightWall, trim, glass, "Architecture Block", "terracotta");
     makeDetailedCampusBlock(scene, 12, 101, 34, 25, 17, wall, trim, glass, "Research & Development Block", "glass");
     makeQuadrantThreeReferenceBlock(scene, -67, -43);
     makeDetailedCampusBlock(scene, 48, -43, 23, 19, 9, wall, trim, glass, "Heritage Block", "heritage");
     makeDetailedCampusBlock(scene, -5, -91, 44, 30, 12, lightWall, trim, glass, "Sports & Fitness Block", "industrial");
-    makeDetailedCampusBlock(scene, 78, 42, 18, 16, 10, wall, trim, glass, "Bhaskara Block", "heritage");
+    makeDetailedCampusBlock(scene, 82, -76, 18, 16, 10, wall, trim, glass, "Bhaskara Block", "heritage");
     createScalePerson(scene, 43, 23);
 
     const collisionBoxes: BuildingBox[] = [
       { x: 12, z: 4, w: 54, d: 31, h: 28 },
       { x: -62, z: 4, w: 44, d: 29, h: 23 },
-      { x: 49, z: 40, w: 32, d: 94, h: 19 },
-      { x: 48, z: 82, w: 44, d: 31, h: 21 },
+      { x: 58, z: 40, w: 32, d: 94, h: 19 },
+      { x: 82, z: 112, w: 44, d: 31, h: 21 },
       { x: -64, z: 73, w: 31, d: 25, h: 17 },
       { x: 12, z: 101, w: 36, d: 27, h: 18 },
       { x: -67, z: -43, w: 42, d: 30, h: 19 },
       { x: 48, z: -43, w: 25, d: 21, h: 10 },
       { x: -5, z: -91, w: 46, d: 32, h: 13 },
-      { x: 78, z: 42, w: 20, d: 18, h: 11 },
+      { x: 82, z: -76, w: 20, d: 18, h: 11 },
     ];
 
     // Campus circulation: asphalt service roads, kerbs, parking bays and crossings.
@@ -803,7 +803,7 @@ export function DroneRunView() {
     // Pedestrian paths connect the main blocks without cutting through the square.
     const footpathMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
     useCampusTexture(footpathMat, "paver", 1, 8);
-    for (const [px, pz, w, d] of [[-62, 25, 4, 34], [34, 38, 4, 94], [48, 59, 4, 24], [-64, 49, 4, 28], [12, 66, 4, 24], [-5, -65, 4, 42], [27, 8, 18, 4], [27, 49, 18, 4], [27, 88, 18, 4], [48, -4, 4, 18], [48, 84, 4, 18]] as const) {
+    for (const [px, pz, w, d] of [[-62, 25, 4, 34], [40, 38, 4, 94], [48, 59, 4, 24], [-64, 49, 4, 28], [12, 66, 4, 24], [-5, -65, 4, 42], [40, 8, 16, 4], [40, 49, 16, 4], [40, 88, 16, 4], [58, -4, 4, 18], [58, 84, 4, 18]] as const) {
       const walk = new THREE.Mesh(new THREE.PlaneGeometry(w, d), footpathMat);
       walk.rotation.x = -Math.PI / 2; walk.position.set(px, -0.045, pz); scene.add(walk);
     }
