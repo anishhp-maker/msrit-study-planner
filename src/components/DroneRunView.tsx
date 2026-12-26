@@ -743,7 +743,7 @@ export function DroneRunView() {
     // Distinct block footprints, heights and façade treatments. Dimensions are
     // estimated from published built-up areas and photo references.
     makeDetailedCampusBlock(scene, -62, 4, 42, 27, 22, wall, trim, glass, "Engineering Sciences Block (ESB)", "glass");
-    makeDetailedCampusBlock(scene, 49, 4, 32, 25, 18, lightWall, trim, glass, "DES Block", "stone");
+    // DES Block: elongated wing directly alongside the Apex complex. Its long axis\n    // runs north-south beside the central square, spanning the upper and lower\n    // right-hand quadrants. Footprint remains an estimate, not a surveyed plan.\n    makeDetailedCampusBlock(scene, 49, 40, 30, 92, 18, lightWall, trim, glass, "DES Block", "stone");
     makeDetailedCampusBlock(scene, 48, 82, 42, 29, 20, wall, trim, glass, "Lecture Hall Complex (LHC)", "terracotta");
     makeDetailedCampusBlock(scene, -64, 73, 29, 23, 16, lightWall, trim, glass, "Architecture Block", "terracotta");
     makeDetailedCampusBlock(scene, 12, 101, 34, 25, 17, wall, trim, glass, "Research & Development Block", "glass");
@@ -756,7 +756,7 @@ export function DroneRunView() {
     const collisionBoxes: BuildingBox[] = [
       { x: 12, z: 4, w: 54, d: 31, h: 28 },
       { x: -62, z: 4, w: 44, d: 29, h: 23 },
-      { x: 49, z: 4, w: 34, d: 27, h: 19 },
+      { x: 49, z: 40, w: 32, d: 94, h: 19 },
       { x: 48, z: 82, w: 44, d: 31, h: 21 },
       { x: -64, z: 73, w: 31, d: 25, h: 17 },
       { x: 12, z: 101, w: 36, d: 27, h: 18 },
@@ -803,7 +803,7 @@ export function DroneRunView() {
     // Pedestrian paths connect the main blocks without cutting through the square.
     const footpathMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
     useCampusTexture(footpathMat, "paver", 1, 8);
-    for (const [px, pz, w, d] of [[-62, 25, 4, 34], [49, 25, 4, 34], [48, 59, 4, 24], [-64, 49, 4, 28], [12, 66, 4, 24], [-5, -65, 4, 42]] as const) {
+    for (const [px, pz, w, d] of [[-62, 25, 4, 34], [34, 38, 4, 94], [48, 59, 4, 24], [-64, 49, 4, 28], [12, 66, 4, 24], [-5, -65, 4, 42], [27, 8, 18, 4], [27, 49, 18, 4], [27, 88, 18, 4], [48, -4, 4, 18], [48, 84, 4, 18]] as const) {
       const walk = new THREE.Mesh(new THREE.PlaneGeometry(w, d), footpathMat);
       walk.rotation.x = -Math.PI / 2; walk.position.set(px, -0.045, pz); scene.add(walk);
     }
