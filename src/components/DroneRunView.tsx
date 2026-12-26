@@ -9,7 +9,7 @@ type BuildingBox = { x: number; z: number; w: number; d: number; h: number };
 
 const COURSE = [
   { name: "Apex Block", position: new THREE.Vector3(12, 13, 25) },
-  { name: "Architecture Block", position: new THREE.Vector3(-64, 12, 99) },
+  { name: "Architecture Block", position: new THREE.Vector3(-64, 12, 86) },
   { name: "Multi Purpose Block", position: new THREE.Vector3(8, 10, 47) },
   { name: "Return to Apex", position: new THREE.Vector3(12, 13, 25) },
 ];
@@ -554,7 +554,7 @@ export function DroneRunView() {
     makeDetailedCampusBlock(scene, -62, 4, 42, 27, 22, wall, trim, glass, "Engineering Sciences Block (ESB)", "glass");
     makeDetailedCampusBlock(scene, 49, 4, 32, 25, 18, lightWall, trim, glass, "DES Block", "stone");
     makeDetailedCampusBlock(scene, 48, 82, 42, 29, 20, wall, trim, glass, "Lecture Hall Complex (LHC)", "terracotta");
-    makeDetailedCampusBlock(scene, -64, 83, 29, 23, 16, lightWall, trim, glass, "Architecture Block", "terracotta");
+    makeDetailedCampusBlock(scene, -64, 73, 29, 23, 16, lightWall, trim, glass, "Architecture Block", "terracotta");
     makeDetailedCampusBlock(scene, 12, 101, 34, 25, 17, wall, trim, glass, "Research & Development Block", "glass");
     makeDetailedCampusBlock(scene, -67, -43, 34, 25, 12, lightWall, trim, glass, "Workshop Block", "industrial");
     makeDetailedCampusBlock(scene, 48, -43, 23, 19, 9, wall, trim, glass, "Heritage Block", "heritage");
@@ -567,7 +567,7 @@ export function DroneRunView() {
       { x: -62, z: 4, w: 44, d: 29, h: 23 },
       { x: 49, z: 4, w: 34, d: 27, h: 19 },
       { x: 48, z: 82, w: 44, d: 31, h: 21 },
-      { x: -64, z: 83, w: 31, d: 25, h: 17 },
+      { x: -64, z: 73, w: 31, d: 25, h: 17 },
       { x: 12, z: 101, w: 36, d: 27, h: 18 },
       { x: -67, z: -43, w: 36, d: 27, h: 13 },
       { x: 48, z: -43, w: 25, d: 21, h: 10 },
