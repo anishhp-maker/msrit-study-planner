@@ -65,7 +65,14 @@ export function OverviewView({
           onOpenAnalytics={() => onNavigate("analytics")}
           onStartQuiz={() => onLaunchQuiz(featuredQuiz)}
         />
-        <QuickAcademicHubCard onNavigate={onNavigate} />
+        <QuickAcademicHubCard
+          completedTests={results.length}
+          completedTasks={completedTasks}
+          totalTasks={tasks.length}
+          completedTopics={completedTopics}
+          totalTopics={checklist.length}
+          totalCredits={SUBJECTS.reduce((sum, subject) => sum + subject.credits, 0)}
+        />
       </motion.section>
 
       <motion.section
