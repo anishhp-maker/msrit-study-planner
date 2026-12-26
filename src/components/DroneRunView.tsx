@@ -1,324 +1,564 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, ArrowDown, ArrowLeft, ArrowRight, RotateCcw, Play, Pause, Timer, MapPinned } from "lucide-react";
+import * as THREE from "three";
+import { Camera, RotateCcw, Play, Pause, Timer, Gauge, ArrowUp, ArrowDown } from "lucide-react";
 
-declare global {
-  interface Window {
-    maplibregl?: any;
-  }
-}
+type Stick = { x: number; y: number };
+type BuildingBox = { x: number; z: number; w: number; d: number; h: number };
 
-type Point = { name: string; lat: number; lng: number; detail: string };
-
-const START: Point = {
-  name: "Apex Block",
-  lat: 13.030823,
-  lng: 77.56528,
-  detail: "Mapped MSRIT Apex Block location",
-};
-
-const CHECKPOINTS: Point[] = [
-  { name: "Architecture Block", lat: 13.03124, lng: 77.56602, detail: "OpenStreetMap mapped building" },
-  { name: "Multi Purpose Block", lat: 13.03153, lng: 77.56548, detail: "OpenStreetMap mapped building" },
-  { name: "Apex Block", lat: START.lat, lng: START.lng, detail: "Return to the starting point" },
+const PHOTO_URL = "https://upload.wikimedia.org/wikipedia/commons/b/bb/M_S_Ramaiah_Institute_of_Technology_Apex_Block.jpg";
+const COURSE = [
+  { name: "Apex Block", position: new THREE.Vector3(-20, 13, 12) },
+  { name: "Architecture Block", position: new THREE.Vector3(23, 12, -16) },
+  { name: "Multi Purpose Block", position: new THREE.Vector3(8, 10, 34) },
+  { name: "Return to Apex", position: new THREE.Vector3(-20, 13, 12) },
 ];
 
-const CDN = "https://unpkg.com/maplibre-gl@5.6.2/dist/maplibre-gl";
+function makeBuilding(
+  scene: THREE.Scene,
+  x: number, z: number, width: number, depth: number, height: number,
+  wall: THREE.Material, trim: THREE.Material, glass: THREE.Material,
+  label: string,
+  photoTexture?: THREE.Texture | null,
+) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), wall);
+  base.position.y = height / 2;
+  base.castShadow = false;
+  base.receiveShadow = true;
+  group.add(base);
+
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(width + 0.7, 0.65, depth + 0.7), trim);
+  roof.position.y = height + 0.25;
+  group.add(roof);
+
+  const floorCount = Math.max(2, Math.floor(height / 3.1));
+  for (let floor = 1; floor < floorCount; floor += 1) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.13, depth + 0.08), trim);
+    band.position.y = (height / floorCount) * floor;
+    group.add(band);
+  }
+
+  const windowRows = Math.min(6, floorCount);
+  const columns = Math.min(10, Math.max(3, Math.floor(width / 2.5)));
+  const windowGeo = new THREE.BoxGeometry(Math.max(0.55, width / columns * 0.54), 1.05, 0.08);
+  for (let row = 0; row < windowRows; row += 1) {
+    for (let col = 0; col < columns; col += 1) {
+      const windowMesh = new THREE.Mesh(windowGeo, glass);
+      windowMesh.position.set(
+        -width / 2 + (width / (columns + 1)) * (col + 1),
+        1.6 + row * (height / windowRows),
+        depth / 2 + 0.055,
+      );
+      group.add(windowMesh);
+      const sideWindow = windowMesh.clone();
+      sideWindow.position.set(width / 2 + 0.055, windowMesh.position.y, -depth / 2 + (depth / (columns + 1)) * (col + 1));
+      sideWindow.rotation.y = Math.PI / 2;
+      group.add(sideWindow);
+    }
+  }
+
+  if (photoTexture) {
+    const photo = new THREE.Mesh(
+      new THREE.PlaneGeometry(Math.min(width * 0.7, 18), Math.min(height * 0.62, 11)),
+      new THREE.MeshBasicMaterial({ map: photoTexture, toneMapped: false }),
+    );
+    photo.position.set(0, Math.min(height * 0.58, height - 2), depth / 2 + 0.12);
+    group.add(photo);
+  }
+
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(Math.min(width * 0.55, 10), 0.65, 0.2), trim);
+  sign.position.set(0, height - 1.1, depth / 2 + 0.13);
+  group.add(sign);
+  sign.name = label;
+  scene.add(group);
+}
+
+function createTree(scene: THREE.Scene, x: number, z: number, scale: number, trunk: THREE.Material, leaves: THREE.Material) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.23 * scale, 2.1 * scale, 5), trunk);
+  stem.position.y = 1.05 * scale;
+  group.add(stem);
+  const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.15 * scale, 1), leaves);
+  crown.position.y = 2.55 * scale;
+  group.add(crown);
+  scene.add(group);
+}
+
+function createDrone(scene: THREE.Scene) {
+  const drone = new THREE.Group();
+  const dark = new THREE.MeshStandardMaterial({ color: 0x172235, roughness: 0.55, metalness: 0.35 });
+  const accent = new THREE.MeshStandardMaterial({ color: 0x38a5ff, roughness: 0.35, metalness: 0.3 });
+  const propMat = new THREE.MeshStandardMaterial({ color: 0x9bb2c9, roughness: 0.4, metalness: 0.25 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.42, 1.15), dark);
+  drone.add(body);
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.18, 0.36), accent);
+  nose.position.set(0, 0.13, -0.58);
+  drone.add(nose);
+  const rotors: THREE.Group[] = [];
+  const arms = [[-1.05, 0, -0.85], [1.05, 0, -0.85], [-1.05, 0, 0.85], [1.05, 0, 0.85]];
+  arms.forEach(([x, y, z]) => {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.12, 0.16), dark);
+    arm.position.set(x * 0.45, y, z * 0.45);
+    arm.rotation.y = Math.atan2(z, x);
+    drone.add(arm);
+    const rotor = new THREE.Group();
+    rotor.position.set(x, 0.18, z);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.12, 8), accent);
+    rotor.add(hub);
+    const blade1 = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.045, 0.13), propMat);
+    const blade2 = blade1.clone();
+    blade2.rotation.y = Math.PI / 2;
+    rotor.add(blade1, blade2);
+    drone.add(rotor);
+    rotors.push(rotor);
+  });
+  drone.position.set(-20, 8, 48);
+  drone.userData.rotors = rotors;
+  scene.add(drone);
+  return drone;
+}
+
+function createCheckpoint(scene: THREE.Scene, position: THREE.Vector3, color: number) {
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(4.2, 0.22, 8, 36),
+    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, roughness: 0.3 }),
+  );
+  ring.position.copy(position);
+  ring.rotation.y = Math.PI / 2;
+  scene.add(ring);
+  const beacon = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.07, 0.07, 7, 6),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35 }),
+  );
+  beacon.position.set(position.x, position.y - 5.2, position.z);
+  scene.add(beacon);
+  return ring;
+}
+
+function StickControl({
+  label, side, value, onChange, accent,
+}: {
+  label: string; side: string; value: Stick; onChange: (value: Stick) => void; accent: string;
+}) {
+  const pad = useRef<HTMLDivElement>(null);
+  const pointer = useRef<number | null>(null);
+  const update = (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = pad.current?.getBoundingClientRect();
+    if (!rect) return;
+    const radius = rect.width * 0.34;
+    const dx = event.clientX - (rect.left + rect.width / 2);
+    const dy = event.clientY - (rect.top + rect.height / 2);
+    const length = Math.hypot(dx, dy) || 1;
+    const scale = Math.min(1, radius / length);
+    onChange({ x: (dx * scale) / radius, y: (dy * scale) / radius });
+  };
+  return (
+    <div className="flex flex-col items-center gap-1.5 select-none">
+      <div
+        ref={pad}
+        className="relative h-[116px] w-[116px] touch-none rounded-full border border-white/20 bg-slate-950/55 shadow-inner backdrop-blur-md"
+        onPointerDown={(event) => { pointer.current = event.pointerId; event.currentTarget.setPointerCapture(event.pointerId); update(event); }}
+        onPointerMove={(event) => { if (pointer.current === event.pointerId) update(event); }}
+        onPointerUp={(event) => { pointer.current = null; onChange({ x: 0, y: 0 }); }}
+        onPointerCancel={() => { pointer.current = null; onChange({ x: 0, y: 0 }); }}
+        aria-label={label}
+      >
+        <span className="pointer-events-none absolute left-1/2 top-1/2 h-px w-[72%] -translate-x-1/2 bg-white/15" />
+        <span className="pointer-events-none absolute left-1/2 top-1/2 h-[72%] w-px -translate-y-1/2 bg-white/15" />
+        <span className="pointer-events-none absolute left-1/2 top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/20" />
+        <span
+          className="pointer-events-none absolute left-1/2 top-1/2 h-12 w-12 rounded-full border border-white/35 shadow-lg"
+          style={{ background: accent, transform: "translate(calc(-50% + " + (value.x * 35) + "px), calc(-50% + " + (value.y * 35) + "px))" }}
+        />
+      </div>
+      <span className="text-[10px] font-semibold uppercase tracking-[0.15em] text-white/75">{side}</span>
+    </div>
+  );
+}
 
 export function DroneRunView() {
-  const mapNode = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<any>(null);
-  const droneMarker = useRef<any>(null);
-  const checkpointMarkers = useRef<any[]>([]);
+  const host = useRef<HTMLDivElement>(null);
+  const leftStick = useRef<Stick>({ x: 0, y: 0 });
+  const rightStick = useRef<Stick>({ x: 0, y: 0 });
   const keys = useRef<Set<string>>(new Set());
-  const position = useRef({ lat: START.lat, lng: START.lng });
+  const [left, setLeft] = useState<Stick>({ x: 0, y: 0 });
+  const [right, setRight] = useState<Stick>({ x: 0, y: 0 });
   const [ready, setReady] = useState(false);
   const [running, setRunning] = useState(false);
+  const [cameraMode, setCameraMode] = useState<"chase" | "wide">("chase");
   const [checkpoint, setCheckpoint] = useState(0);
-  const [seconds, setSeconds] = useState(0);
-  const [finished, setFinished] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [altitude, setAltitude] = useState(8);
+  const [speed, setSpeed] = useState(0);
   const [best, setBest] = useState<number | null>(null);
-  const [mapError, setMapError] = useState("");
+  const [message, setMessage] = useState("Tap Start Flight to begin.");
+  const [finished, setFinished] = useState(false);
+
+  const setLeftControl = useCallback((value: Stick) => { leftStick.current = value; setLeft(value); }, []);
+  const setRightControl = useCallback((value: Stick) => { rightStick.current = value; setRight(value); }, []);
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem("msrit-drone-best-v1");
-      if (saved) setBest(Number(saved));
+      const stored = localStorage.getItem("msrit-drone3d-best");
+      if (stored) setBest(Number(stored));
     } catch {}
   }, []);
 
   useEffect(() => {
-    if (!mapNode.current) return;
-    let cancelled = false;
-    const loadCss = () => {
-      if (!document.querySelector('link[data-msrit-maplibre]')) {
-        const link = document.createElement("link");
-        link.rel = "stylesheet";
-        link.href = CDN + ".css";
-        link.dataset.msritMaplibre = "true";
-        document.head.appendChild(link);
-      }
-    };
-    const init = () => {
-      if (cancelled || !mapNode.current || !window.maplibregl) return;
-      try {
-        const map = new window.maplibregl.Map({
-          container: mapNode.current,
-          style: "https://tiles.openfreemap.org/styles/liberty",
-          center: [START.lng, START.lat],
-          zoom: 17.5,
-          pitch: 66,
-          bearing: -22,
-          maxZoom: 20,
-          minZoom: 15,
-          attributionControl: true,
-        });
-        mapRef.current = map;
-        map.addControl(new window.maplibregl.NavigationControl({ showCompass: true }), "top-right");
-        map.on("load", () => {
-          if (cancelled) return;
-          const style = map.getStyle();
-          const sourceId = style.sources?.openmaptiles ? "openmaptiles" : Object.keys(style.sources ?? {}).find((id) => style.sources[id].type === "vector");
-          if (sourceId) {
-            const sourceLayer = "building";
-            try {
-              map.addLayer({
-                id: "msrit-3d-buildings",
-                source: sourceId,
-                "source-layer": sourceLayer,
-                type: "fill-extrusion",
-                minzoom: 15,
-                paint: {
-                  "fill-extrusion-color": ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], ["get", "height"], 8], 0, "#c8d2df", 30, "#8da4bd", 90, "#647b96"],
-                  "fill-extrusion-height": ["coalesce", ["get", "render_height"], ["get", "height"], 8],
-                  "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], ["get", "min_height"], 0],
-                  "fill-extrusion-opacity": 0.88,
-                },
-              });
-            } catch (error) {
-              console.warn("3D building layer unavailable for this map style", error);
-            }
-          }
-          const droneEl = document.createElement("div");
-          droneEl.className = "msrit-drone-marker";
-          droneEl.innerHTML = '<span>✦</span><small>YOU</small>';
-          droneMarker.current = new window.maplibregl.Marker({ element: droneEl, anchor: "center" })
-            .setLngLat([START.lng, START.lat]).addTo(map);
-          CHECKPOINTS.forEach((point, index) => {
-            const el = document.createElement("div");
-            el.className = "msrit-checkpoint-marker";
-            el.textContent = String(index + 1);
-            const marker = new window.maplibregl.Marker({ element: el, anchor: "center" })
-              .setLngLat([point.lng, point.lat]).addTo(map);
-            checkpointMarkers.current.push(marker);
-          });
-          setReady(true);
-        });
-        map.on("error", (event: any) => {
-          if (event?.error && !ready) console.warn("Map tile loading:", event.error.message);
-        });
-      } catch {
-        setMapError("The 3D map could not be initialized. Check your connection and reload.");
-      }
-    };
-    loadCss();
-    if (window.maplibregl) {
-      init();
-    } else {
-      const existing = document.querySelector<HTMLScriptElement>('script[data-msrit-maplibre]');
-      if (existing) {
-        existing.addEventListener("load", init, { once: true });
-        existing.addEventListener("error", () => setMapError("Map library failed to load."), { once: true });
-      } else {
-        const script = document.createElement("script");
-        script.src = CDN + ".js";
-        script.async = true;
-        script.dataset.msritMaplibre = "true";
-        script.onload = init;
-        script.onerror = () => setMapError("Map library failed to load. Check your connection.");
-        document.body.appendChild(script);
-      }
-    }
-    return () => {
-      cancelled = true;
-      mapRef.current?.remove();
-      mapRef.current = null;
-      droneMarker.current = null;
-      checkpointMarkers.current = [];
-    };
-  }, []);
-
-  const reset = useCallback(() => {
-    position.current = { lat: START.lat, lng: START.lng };
-    droneMarker.current?.setLngLat([START.lng, START.lat]);
-    mapRef.current?.easeTo({ center: [START.lng, START.lat], zoom: 17.5, pitch: 66, bearing: -22, duration: 700 });
-    setCheckpoint(0);
-    setSeconds(0);
-    setFinished(false);
-    setRunning(false);
-    keys.current.clear();
-  }, []);
-
-  useEffect(() => {
-    if (!running) return;
-    const timer = window.setInterval(() => setSeconds((s) => s + 1), 1000);
-    return () => window.clearInterval(timer);
-  }, [running]);
-
-  useEffect(() => {
-    if (!running) return;
+    if (!host.current) return;
+    const container = host.current;
+    let disposed = false;
     let frame = 0;
-    const tick = () => {
-      const pressed = keys.current;
-      let north = Number(pressed.has("w") || pressed.has("arrowup")) - Number(pressed.has("s") || pressed.has("arrowdown"));
-      let east = Number(pressed.has("d") || pressed.has("arrowright")) - Number(pressed.has("a") || pressed.has("arrowleft"));
-      if (north || east) {
-        const length = Math.hypot(north, east);
-        north /= length;
-        east /= length;
-        const next = {
-          lat: position.current.lat + north * 0.00000115,
-          lng: position.current.lng + east * 0.00000122,
-        };
-        if (next.lat > 13.03215 || next.lat < 13.03035 || next.lng > 77.56635 || next.lng < 77.56485) {
-          // Keep the game within the mapped campus play area.
-        } else {
-          position.current = next;
-          droneMarker.current?.setLngLat([next.lng, next.lat]);
-          mapRef.current?.easeTo({ center: [next.lng, next.lat], duration: 90, essential: true });
-          const target = CHECKPOINTS[checkpoint];
-          if (target && Math.hypot((next.lat - target.lat) * 111000, (next.lng - target.lng) * 108000) < 17) {
-            const nextCheckpoint = checkpoint + 1;
-            if (nextCheckpoint >= CHECKPOINTS.length) {
-              setRunning(false);
-              setFinished(true);
-              setCheckpoint(CHECKPOINTS.length);
-              setBest((old) => {
-                const value = old === null ? seconds : Math.min(old, seconds);
-                try { window.localStorage.setItem("msrit-drone-best-v1", String(value)); } catch {}
-                return value;
-              });
-            } else {
-              setCheckpoint(nextCheckpoint);
-            }
+    let previous = performance.now();
+    let hudAt = 0;
+    let timer = 0;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x9ec7e2);
+    scene.fog = new THREE.Fog(0x9ec7e2, 105, 210);
+
+    const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 280);
+    camera.position.set(-4, 15, 66);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "low-power" });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.domElement.style.display = "block";
+    renderer.domElement.style.width = "100%";
+    renderer.domElement.style.height = "100%";
+    renderer.domElement.style.touchAction = "none";
+    container.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xe4f4ff, 0x59694c, 2.0));
+    const sun = new THREE.DirectionalLight(0xfff0d8, 2.2);
+    sun.position.set(-45, 80, 35);
+    scene.add(sun);
+
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x78936a, roughness: 1 });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.35;
+    scene.add(ground);
+
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x626b72, roughness: 0.95 });
+    const pathMat = new THREE.MeshStandardMaterial({ color: 0xc9bda5, roughness: 1 });
+    const road1 = new THREE.Mesh(new THREE.PlaneGeometry(18, 170), roadMat);
+    road1.rotation.x = -Math.PI / 2; road1.position.set(0, -0.2, 0); scene.add(road1);
+    const road2 = new THREE.Mesh(new THREE.PlaneGeometry(170, 13), roadMat);
+    road2.rotation.x = -Math.PI / 2; road2.position.set(0, -0.18, 20); scene.add(road2);
+    const path = new THREE.Mesh(new THREE.PlaneGeometry(8, 150), pathMat);
+    path.rotation.x = -Math.PI / 2; path.position.set(-28, -0.12, 0); scene.add(path);
+
+    const wall = new THREE.MeshStandardMaterial({ color: 0xd8c9b5, roughness: 0.92 });
+    const trim = new THREE.MeshStandardMaterial({ color: 0x555d66, roughness: 0.75 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0x5d9db5, roughness: 0.28, metalness: 0.32 });
+    const lightWall = new THREE.MeshStandardMaterial({ color: 0xc4cbd0, roughness: 0.9 });
+    const trunk = new THREE.MeshStandardMaterial({ color: 0x6c4c32, roughness: 1 });
+    const leaves = new THREE.MeshStandardMaterial({ color: 0x39764b, roughness: 1 });
+
+    let photoTexture: THREE.Texture | null = null;
+    const loader = new THREE.TextureLoader();
+    loader.setCrossOrigin("anonymous");
+    loader.load(PHOTO_URL, (texture) => {
+      if (disposed) { texture.dispose(); return; }
+      texture.colorSpace = THREE.SRGBColorSpace;
+      photoTexture = texture;
+      makeBuilding(scene, -20, 12, 31, 19, 24, wall, trim, glass, "Apex Block", photoTexture);
+    }, undefined, () => {
+      makeBuilding(scene, -20, 12, 31, 19, 24, wall, trim, glass, "Apex Block");
+    });
+
+    const architecture = makeBuilding(scene, 23, -16, 25, 17, 19, lightWall, trim, glass, "Architecture Block");
+    const multipurpose = makeBuilding(scene, 8, 34, 23, 16, 13, wall, trim, glass, "Multi Purpose Block");
+    makeBuilding(scene, 45, 22, 27, 17, 21, lightWall, trim, glass, "Lecture Hall Complex");
+    makeBuilding(scene, -49, -24, 24, 16, 16, wall, trim, glass, "Engineering Science Block");
+    makeBuilding(scene, -53, 31, 19, 15, 12, lightWall, trim, glass, "Workshop Block");
+    void architecture; void multipurpose;
+
+    const collisionBoxes: BuildingBox[] = [
+      { x: -20, z: 12, w: 33, d: 21, h: 25 },
+      { x: 23, z: -16, w: 27, d: 19, h: 20 },
+      { x: 8, z: 34, w: 25, d: 18, h: 14 },
+      { x: 45, z: 22, w: 29, d: 19, h: 22 },
+      { x: -49, z: -24, w: 26, d: 18, h: 17 },
+      { x: -53, z: 31, w: 21, d: 17, h: 13 },
+    ];
+
+    for (let i = 0; i < 30; i += 1) {
+      const x = Math.sin(i * 2.13) * 76;
+      const z = Math.cos(i * 1.71) * 76;
+      if (Math.abs(x) < 31 && Math.abs(z) < 45) continue;
+      createTree(scene, x, z, 0.75 + (i % 4) * 0.13, trunk, leaves);
+    }
+
+    const drone = createDrone(scene);
+    const checkpointMeshes = COURSE.map((item, index) => createCheckpoint(scene, item.position, index === 0 ? 0x36c7ff : 0xffc45c));
+    checkpointMeshes.forEach((mesh, index) => { if (index !== 0) mesh.visible = false; });
+
+    const state = {
+      position: new THREE.Vector3(-20, 8, 48),
+      velocity: new THREE.Vector3(),
+      yaw: 0,
+      pitch: 0,
+      roll: 0,
+      startedAt: 0,
+      elapsed: 0,
+      checkpoint: 0,
+      completed: false,
+    };
+
+    const resize = () => {
+      if (disposed) return;
+      const width = Math.max(1, container.clientWidth);
+      const height = Math.max(1, container.clientHeight);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
+      renderer.setSize(width, height, false);
+    };
+    const resizeObserver = new ResizeObserver(resize);
+    resizeObserver.observe(container);
+
+    const keyDown = (event: KeyboardEvent) => {
+      const key = event.key.toLowerCase();
+      if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright", " ", "shift"].includes(key)) {
+        event.preventDefault();
+        keys.current.add(key);
+      }
+    };
+    const keyUp = (event: KeyboardEvent) => keys.current.delete(event.key.toLowerCase());
+    const clearKeys = () => keys.current.clear();
+    window.addEventListener("keydown", keyDown);
+    window.addEventListener("keyup", keyUp);
+    window.addEventListener("blur", clearKeys);
+
+    const forward = new THREE.Vector3();
+    const rightVector = new THREE.Vector3();
+    const cameraTarget = new THREE.Vector3();
+    const cameraPosition = new THREE.Vector3();
+    const previousPosition = new THREE.Vector3();
+
+    const animate = (now: number) => {
+      if (disposed) return;
+      frame = requestAnimationFrame(animate);
+      const dt = Math.min((now - previous) / 1000, 0.035);
+      previous = now;
+
+      const keyboard = keys.current;
+      const ls = leftStick.current;
+      const rs = rightStick.current;
+      const yawInput = ls.x + (Number(keyboard.has("arrowright")) - Number(keyboard.has("arrowleft")));
+      const throttleInput = -ls.y + (Number(keyboard.has(" ")) - Number(keyboard.has("shift")));
+      const pitchInput = -rs.y + (Number(keyboard.has("w")) - Number(keyboard.has("s")));
+      const rollInput = rs.x + (Number(keyboard.has("d")) - Number(keyboard.has("a")));
+
+      if (running && !state.completed) {
+        state.yaw += yawInput * 1.75 * dt;
+        forward.set(Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+        rightVector.set(Math.cos(state.yaw), 0, Math.sin(state.yaw));
+
+        const horizontalAccel = forward.clone().multiplyScalar(pitchInput * 24).add(rightVector.clone().multiplyScalar(rollInput * 22));
+        state.velocity.x += horizontalAccel.x * dt;
+        state.velocity.z += horizontalAccel.z * dt;
+        state.velocity.y += (throttleInput * 14 - state.velocity.y * 2.8) * dt;
+
+        state.velocity.x *= Math.max(0, 1 - 0.72 * dt);
+        state.velocity.z *= Math.max(0, 1 - 0.72 * dt);
+        state.position.addScaledVector(state.velocity, dt);
+        state.position.y = THREE.MathUtils.clamp(state.position.y, 2.5, 42);
+        state.position.x = THREE.MathUtils.clamp(state.position.x, -88, 88);
+        state.position.z = THREE.MathUtils.clamp(state.position.z, -88, 88);
+
+        let collision = false;
+        for (const box of collisionBoxes) {
+          const inside = Math.abs(state.position.x - box.x) < box.w / 2 + 1.1 &&
+            Math.abs(state.position.z - box.z) < box.d / 2 + 1.1 &&
+            state.position.y < box.h + 1.6;
+          if (inside) { collision = true; break; }
+        }
+        if (collision) {
+          state.position.copy(previousPosition);
+          state.velocity.multiplyScalar(-0.18);
+          setMessage("Building proximity — ease away and climb.");
+        } else if (state.position.y <= 2.6) {
+          state.velocity.y = Math.max(0, state.velocity.y);
+        }
+
+        if (!state.startedAt) state.startedAt = now;
+        state.elapsed = (now - state.startedAt) / 1000;
+        const target = COURSE[state.checkpoint].position;
+        if (state.position.distanceTo(target) < 5.2) {
+          state.checkpoint += 1;
+          if (state.checkpoint >= COURSE.length) {
+            state.completed = true;
+            setRunning(false);
+            setFinished(true);
+            const time = Math.floor(state.elapsed);
+            setBest((old) => {
+              const next = old === null ? time : Math.min(old, time);
+              try { localStorage.setItem("msrit-drone3d-best", String(next)); } catch {}
+              return next;
+            });
+            setMessage("Course complete. Clean flight!");
+          } else {
+            setMessage("Checkpoint cleared — next: " + COURSE[state.checkpoint].name);
+            checkpointMeshes.forEach((mesh, index) => { mesh.visible = index === state.checkpoint; });
+            setCheckpoint(state.checkpoint);
           }
         }
       }
-      frame = window.setTimeout(tick, 50);
-    };
-    frame = window.setTimeout(tick, 50);
-    return () => window.clearTimeout(frame);
-  }, [running, checkpoint, seconds]);
 
-  useEffect(() => {
-    const down = (event: KeyboardEvent) => {
-      const key = event.key.toLowerCase();
-      if (["w", "a", "s", "d", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(key)) {
-        if ((event.target as HTMLElement)?.tagName !== "INPUT") event.preventDefault();
-        keys.current.add(key);
+      previousPosition.copy(state.position);
+      drone.position.copy(state.position);
+      drone.rotation.order = "YXZ";
+      drone.rotation.y = state.yaw;
+      drone.rotation.x = THREE.MathUtils.damp(drone.rotation.x, -pitchInput * 0.28, 7, dt);
+      drone.rotation.z = THREE.MathUtils.damp(drone.rotation.z, -rollInput * 0.32, 7, dt);
+      const rotors = drone.userData.rotors as THREE.Group[];
+      rotors.forEach((rotor) => { rotor.rotation.y += dt * 34; });
+
+      checkpointMeshes.forEach((mesh, index) => {
+        mesh.rotation.z += dt * (index === state.checkpoint ? 0.65 : 0.25);
+      });
+
+      if (cameraMode === "chase") {
+        forward.set(Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+        cameraPosition.copy(state.position).addScaledVector(forward, -15).add(new THREE.Vector3(0, 7.5, 0));
+        camera.position.lerp(cameraPosition, 1 - Math.exp(-4.2 * dt));
+        cameraTarget.copy(state.position).add(new THREE.Vector3(0, 1.2, 0));
+        camera.lookAt(cameraTarget);
+      } else {
+        camera.position.lerp(new THREE.Vector3(0, 105, 90), 1 - Math.exp(-2.2 * dt));
+        camera.lookAt(0, 0, 0);
       }
-      if (key === " " && ready) {
-        event.preventDefault();
-        setRunning((value) => !value);
+
+      if (now - hudAt > 180) {
+        hudAt = now;
+        if (running) {
+          setAltitude(Math.round(state.position.y));
+          setSpeed(Math.round(state.velocity.length() * 3.6));
+          setElapsed(Math.floor(state.elapsed));
+        }
       }
+      renderer.render(scene, camera);
     };
-    const up = (event: KeyboardEvent) => keys.current.delete(event.key.toLowerCase());
-    window.addEventListener("keydown", down);
-    window.addEventListener("keyup", up);
-    window.addEventListener("blur", () => keys.current.clear());
+
+    resize();
+    setReady(true);
+    frame = requestAnimationFrame(animate);
+
     return () => {
-      window.removeEventListener("keydown", down);
-      window.removeEventListener("keyup", up);
+      disposed = true;
+      cancelAnimationFrame(frame);
+      resizeObserver.disconnect();
+      window.removeEventListener("keydown", keyDown);
+      window.removeEventListener("keyup", keyUp);
+      window.removeEventListener("blur", clearKeys);
+      if (photoTexture) photoTexture.dispose();
+      scene.traverse((object) => {
+        if (object instanceof THREE.Mesh) {
+          object.geometry.dispose();
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          materials.forEach((material) => {
+            if ("map" in material && material.map) material.map.dispose();
+            material.dispose();
+          });
+        }
+      });
+      renderer.dispose();
+      renderer.domElement.remove();
     };
-  }, [ready]);
-
-  const hold = (key: string, active: boolean) => {
-    if (active) keys.current.add(key);
-    else keys.current.delete(key);
-  };
+  }, [cameraMode, running]);
 
   const start = () => {
-    if (finished) reset();
+    if (finished) {
+      setFinished(false);
+      setCheckpoint(0);
+      setElapsed(0);
+      setMessage("New run started.");
+    }
     setRunning(true);
+    setMessage("Flight active — fly through the glowing rings.");
+  };
+  const reset = () => {
+    setRunning(false);
+    setFinished(false);
+    setCheckpoint(0);
+    setElapsed(0);
+    setAltitude(8);
+    setSpeed(0);
+    setMessage("Reset the scene. Tap Start Flight when ready.");
+    setLeftControl({ x: 0, y: 0 });
+    setRightControl({ x: 0, y: 0 });
   };
 
   return (
     <section className="space-y-4">
-      <div className="apple-card overflow-hidden">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-apple-border-light p-5 dark:border-apple-border-dark">
+      <div className="overflow-hidden rounded-2xl border border-apple-border-light bg-[#101a27] shadow-apple-card dark:border-apple-border-dark">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3 text-white sm:px-5">
           <div>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-apple-blue">
-              <MapPinned className="h-4 w-4" /> MSRIT Flight Simulator
-            </div>
-            <h2 className="mt-1 font-display text-xl font-semibold text-neutral-900 dark:text-white">Drone Run</h2>
-            <p className="mt-1 max-w-xl text-sm text-apple-subtle-light dark:text-apple-subtle-dark">
-              Navigate a 3D map of the real campus and fly through mapped building checkpoints.
-            </p>
+            <div className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-sky-300"><Gauge className="h-3.5 w-3.5" /> MSRIT 3D FLIGHT SIMULATOR</div>
+            <h2 className="mt-1 text-lg font-semibold">Drone Run</h2>
           </div>
-          <div className="flex items-center gap-2 rounded-xl bg-black/[0.04] px-3 py-2 text-sm dark:bg-white/[0.06]">
-            <Timer className="h-4 w-4 text-apple-blue" />
-            <span className="font-mono font-semibold tabular-nums">{String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}</span>
+          <div className="flex items-center gap-3 text-xs">
+            <span className="flex items-center gap-1.5 rounded-lg bg-white/10 px-2.5 py-2"><Timer className="h-3.5 w-3.5 text-sky-300" /> {String(Math.floor(elapsed / 60)).padStart(2, "0")}:{String(elapsed % 60).padStart(2, "0")}</span>
+            <span className="rounded-lg bg-white/10 px-2.5 py-2">ALT {altitude}m</span>
+            <span className="rounded-lg bg-white/10 px-2.5 py-2">{speed} km/h</span>
           </div>
         </div>
-        <div className="relative">
-          <div ref={mapNode} className="h-[440px] w-full bg-[#dce6ed] sm:h-[540px]" />
-          {!ready && !mapError && <div className="absolute inset-0 grid place-items-center bg-black/5 text-sm font-medium text-neutral-700 backdrop-blur-[2px]">Loading MSRIT 3D campus map…</div>}
-          {mapError && <div className="absolute inset-0 grid place-items-center p-6 text-center text-sm text-red-600">{mapError}</div>}
-          <div className="pointer-events-none absolute left-3 top-3 rounded-xl bg-black/65 px-3 py-2 text-xs text-white backdrop-blur">
-            <div className="font-semibold">CHECKPOINT {Math.min(checkpoint + 1, CHECKPOINTS.length)} / {CHECKPOINTS.length}</div>
-            <div className="mt-0.5 text-white/75">{finished ? "Course completed" : CHECKPOINTS[checkpoint]?.name ?? "Complete"}</div>
+
+        <div className="relative h-[min(68vh,620px)] min-h-[420px] overflow-hidden bg-sky-200">
+          <div ref={host} className="absolute inset-0" />
+          <div className="pointer-events-none absolute left-3 top-3 rounded-xl border border-white/15 bg-slate-950/65 px-3 py-2 text-white shadow-lg backdrop-blur-md">
+            <div className="text-[9px] font-bold uppercase tracking-[0.18em] text-sky-300">Next checkpoint</div>
+            <div className="mt-0.5 text-xs font-semibold">{finished ? "Course completed" : COURSE[Math.min(checkpoint, COURSE.length - 1)].name}</div>
+            <div className="mt-1 text-[10px] text-white/65">{checkpoint + 1} / {COURSE.length}</div>
           </div>
-          <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-black/60 px-2.5 py-1.5 text-[10px] text-white/90">
-            Building heights and footprints depend on OpenStreetMap coverage.
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 p-4">
-          <div className="text-xs text-apple-subtle-light dark:text-apple-subtle-dark">
-            {finished ? "Course complete — great flying." : ready ? running ? "Flight active · use WASD or the controls" : "Ready when you are" : "Preparing map…"}
-            {best !== null && <span className="ml-2">· Best {String(Math.floor(best / 60)).padStart(2, "0")}:{String(best % 60).padStart(2, "0")}</span>}
-          </div>
-          <div className="flex gap-2">
-            <button type="button" onClick={reset} className="inline-flex items-center gap-2 rounded-xl border border-apple-border-light px-3 py-2 text-xs font-semibold text-neutral-700 hover:bg-black/5 dark:border-apple-border-dark dark:text-white dark:hover:bg-white/10">
-              <RotateCcw className="h-3.5 w-3.5" /> Reset
-            </button>
-            <button type="button" disabled={!ready} onClick={() => running ? setRunning(false) : start()} className="inline-flex items-center gap-2 rounded-xl bg-apple-blue px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">
-              {running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current" />}
-              {running ? "Pause" : finished ? "Play again" : "Start flight"}
-            </button>
-          </div>
-        </div>
-      </div>
-      <div className="grid gap-4 md:grid-cols-[1fr_1.2fr]">
-        <div className="apple-card p-4">
-          <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Flight controls</h3>
-          <p className="mt-1 text-xs text-apple-subtle-light dark:text-apple-subtle-dark">Hold a direction to move. Keyboard: WASD or arrow keys.</p>
-          <div className="mx-auto mt-4 grid w-fit grid-cols-3 gap-2">
-            <span />
-            <button aria-label="Fly forward" onPointerDown={() => hold("w", true)} onPointerUp={() => hold("w", false)} onPointerLeave={() => hold("w", false)} className="touch-none rounded-xl bg-black/5 p-3 dark:bg-white/10"><ArrowUp className="h-5 w-5" /></button>
-            <span />
-            <button aria-label="Fly left" onPointerDown={() => hold("a", true)} onPointerUp={() => hold("a", false)} onPointerLeave={() => hold("a", false)} className="touch-none rounded-xl bg-black/5 p-3 dark:bg-white/10"><ArrowLeft className="h-5 w-5" /></button>
-            <button aria-label="Fly backward" onPointerDown={() => hold("s", true)} onPointerUp={() => hold("s", false)} onPointerLeave={() => hold("s", false)} className="touch-none rounded-xl bg-black/5 p-3 dark:bg-white/10"><ArrowDown className="h-5 w-5" /></button>
-            <button aria-label="Fly right" onPointerDown={() => hold("d", true)} onPointerUp={() => hold("d", false)} onPointerLeave={() => hold("d", false)} className="touch-none rounded-xl bg-black/5 p-3 dark:bg-white/10"><ArrowRight className="h-5 w-5" /></button>
-          </div>
-        </div>
-        <div className="apple-card p-4">
-          <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Campus checkpoints</h3>
-          <div className="mt-3 space-y-3">
-            {CHECKPOINTS.map((point, index) => (
-              <div key={point.name} className="flex items-center gap-3">
-                <span className={`grid h-7 w-7 place-items-center rounded-full text-xs font-bold ${index < checkpoint ? "bg-apple-teal text-white" : index === checkpoint ? "bg-apple-blue text-white" : "bg-black/5 text-neutral-500 dark:bg-white/10"}`}>{index < checkpoint ? "✓" : index + 1}</span>
-                <div><p className="text-xs font-semibold text-neutral-800 dark:text-white">{point.name}</p><p className="text-[11px] text-apple-subtle-light dark:text-apple-subtle-dark">{point.detail}</p></div>
+          <button type="button" onClick={() => setCameraMode((mode) => mode === "chase" ? "wide" : "chase")} className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-slate-950/65 px-3 py-2 text-[11px] font-semibold text-white backdrop-blur-md"><Camera className="h-3.5 w-3.5" /> {cameraMode === "chase" ? "Wide view" : "Chase view"}</button>
+          <div className="pointer-events-none absolute left-3 top-[86px] rounded-lg bg-slate-950/55 px-2.5 py-1.5 text-[10px] text-white/85 backdrop-blur">{message}</div>
+
+          <div className="absolute inset-x-0 bottom-3 flex items-end justify-between px-3 sm:px-5">
+            <StickControl label="Yaw and altitude joystick" side="Yaw · Altitude" value={left} onChange={setLeftControl} accent="linear-gradient(145deg,#4eb6ff,#1764b7)" />
+            <div className="mb-1 flex flex-col items-center gap-2">
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setLeftControl({ x: 0, y: -1 })} onPointerUp={() => setLeftControl({ x: 0, y: 0 })} className="grid h-10 w-10 place-items-center rounded-xl border border-white/20 bg-slate-950/65 text-white backdrop-blur"><ArrowUp className="h-4 w-4" /></button>
+                <button type="button" onClick={() => setLeftControl({ x: 0, y: 1 })} onPointerUp={() => setLeftControl({ x: 0, y: 0 })} className="grid h-10 w-10 place-items-center rounded-xl border border-white/20 bg-slate-950/65 text-white backdrop-blur"><ArrowDown className="h-4 w-4" /></button>
               </div>
-            ))}
+              <span className="rounded-lg bg-slate-950/60 px-2 py-1 text-[9px] font-semibold uppercase tracking-wider text-white/65">Climb / descend</span>
+            </div>
+            <StickControl label="Pitch and roll joystick" side="Pitch · Roll" value={right} onChange={setRightControl} accent="linear-gradient(145deg,#6fe2b0,#15835d)" />
+          </div>
+          {!ready && <div className="absolute inset-0 grid place-items-center bg-slate-950/50 text-sm font-semibold text-white">Building 3D campus…</div>}
+          {finished && <div className="absolute inset-0 grid place-items-center bg-slate-950/55 p-6 text-center text-white backdrop-blur-sm"><div><div className="text-3xl font-bold">Flight complete</div><p className="mt-2 text-sm text-white/75">You cleared all campus checkpoints in {elapsed}s.</p><button onClick={start} className="mt-4 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-bold">Fly again</button></div></div>}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-white sm:px-5">
+          <p className="text-[11px] text-white/60">{best !== null ? "Personal best: " + best + "s" : "Best time will be saved on this device"} · WASD / arrows also supported</p>
+          <div className="flex gap-2">
+            <button type="button" onClick={reset} className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 px-3 py-2 text-xs font-semibold text-white/80 hover:bg-white/10"><RotateCcw className="h-3.5 w-3.5" /> Reset</button>
+            <button type="button" disabled={!ready} onClick={() => running ? setRunning(false) : start()} className="inline-flex items-center gap-1.5 rounded-xl bg-sky-500 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5 fill-current" />}{running ? "Pause" : "Start flight"}</button>
           </div>
         </div>
       </div>
-      <style jsx global>{`
-        .msrit-drone-marker { width: 42px; height: 42px; border-radius: 50%; background: #0878e8; border: 3px solid white; color: white; display: grid; place-items: center; box-shadow: 0 4px 18px #005bbb88; font-size: 20px; }
-        .msrit-drone-marker small { position: absolute; top: 43px; font: 700 9px/1 sans-serif; letter-spacing: .12em; color: white; background: #075eb8; padding: 3px 5px; border-radius: 4px; }
-        .msrit-checkpoint-marker { width: 25px; height: 25px; border: 2px solid white; border-radius: 50%; display: grid; place-items: center; background: #ff9f0a; color: #1d1d1f; font: 800 11px sans-serif; box-shadow: 0 2px 10px #0005; }
-      `}</style>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="apple-card p-4">
+          <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Phone controls</h3>
+          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">Left stick: yaw and altitude. Right stick: pitch forward/back and roll left/right. The climb and descend buttons provide quick vertical input. Use the camera toggle to switch between chase and overview views.</p>
+        </div>
+        <div className="apple-card p-4">
+          <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Campus model & attribution</h3>
+          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">Medium-detail procedural building geometry is arranged as an illustrative campus layout. The Apex Block façade uses a Wikimedia Commons photograph by Sunithbabu78, licensed CC BY-SA 3.0. This is a visual prototype, not a surveyed 3D campus scan.</p>
+          <a className="mt-2 inline-block text-xs font-semibold text-apple-blue hover:underline" href="https://commons.wikimedia.org/wiki/File:M_S_Ramaiah_Institute_of_Technology_Apex_Block.jpg" target="_blank" rel="noreferrer">Photo source & licence</a>
+        </div>
+      </div>
     </section>
   );
 }
