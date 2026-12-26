@@ -12,7 +12,7 @@ const COURSE = [
   { name: "Apex Block", position: new THREE.Vector3(-20, 13, 28) },
   { name: "Architecture Block", position: new THREE.Vector3(23, 12, -29) },
   { name: "Multi Purpose Block", position: new THREE.Vector3(8, 10, 47) },
-  { name: "Return to Apex", position: new THREE.Vector3(-20, 13, 12) },
+  { name: "Return to Apex", position: new THREE.Vector3(-20, 13, 28) },
 ];
 
 function makeBuilding(
@@ -361,19 +361,6 @@ export function DroneRunView() {
     const trunk = new THREE.MeshStandardMaterial({ color: 0x6c4c32, roughness: 1 });
     const leaves = new THREE.MeshStandardMaterial({ color: 0x39764b, roughness: 1 });
 
-    let photoTexture: THREE.Texture | null = null;
-    const loader = new THREE.TextureLoader();
-    loader.setCrossOrigin("anonymous");
-    loader.load(PHOTO_URL, (texture) => {
-      if (disposed) { texture.dispose(); return; }
-      texture.colorSpace = THREE.SRGBColorSpace;
-      photoTexture = texture;
-      makeBuilding(scene, -20, 12, 31, 19, 24, wall, trim, glass, "Apex Block", photoTexture);
-    }, undefined, () => {
-      makeBuilding(scene, -20, 12, 31, 19, 24, wall, trim, glass, "Apex Block");
-    });
-
-    makeApexStyleBlock(scene, -20, 12, wall, trim, glass);
     const architecture = makeBuilding(scene, 23, -16, 25, 17, 19, lightWall, trim, glass, "Architecture Block");
     const multipurpose = makeBuilding(scene, 8, 34, 23, 16, 13, wall, trim, glass, "Multi Purpose Block");
     makeBuilding(scene, 45, 22, 27, 17, 21, lightWall, trim, glass, "Lecture Hall Complex");
@@ -570,7 +557,6 @@ export function DroneRunView() {
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
       window.removeEventListener("blur", clearKeys);
-      if (photoTexture) photoTexture.dispose();
       scene.traverse((object) => {
         if (object instanceof THREE.Mesh) {
           object.geometry.dispose();
@@ -663,8 +649,8 @@ export function DroneRunView() {
         </div>
         <div className="apple-card p-4">
           <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Campus model & attribution</h3>
-          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">Medium-detail procedural building geometry is arranged as an illustrative campus layout. The Apex Block façade uses a Wikimedia Commons photograph by Sunithbabu78, licensed CC BY-SA 3.0. This is a visual prototype, not a surveyed 3D campus scan.</p>
-          <a className="mt-2 inline-block text-xs font-semibold text-apple-blue hover:underline" href="https://commons.wikimedia.org/wiki/File:M_S_Ramaiah_Institute_of_Technology_Apex_Block.jpg" target="_blank" rel="noreferrer">Photo source & licence</a>
+          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">Medium-detail procedural building geometry is arranged as an illustrative campus layout. The Apex Block silhouette and blue-glass central façade are modelled from publicly available MSRIT campus photographs and institutional material. Building positions and dimensions remain approximate, not a surveyed 3D campus scan.</p>
+          <a className="mt-2 inline-block text-xs font-semibold text-apple-blue hover:underline" href="https://msrit.edu/assets/admissions/brochure-2026.pdf" target="_blank" rel="noreferrer">Official MSRIT campus brochure</a>
         </div>
       </div>
     </section>
