@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { Camera, RotateCcw, Play, Pause, Timer, Gauge, ArrowUp, ArrowDown } from "lucide-react";
+import { Camera, RotateCcw, Play, Pause, Timer, Gauge } from "lucide-react";
 
 type Stick = { x: number; y: number };
 type BuildingBox = { x: number; z: number; w: number; d: number; h: number };
@@ -77,6 +77,94 @@ function makeBuilding(
   sign.position.set(0, height - 1.1, depth / 2 + 0.13);
   group.add(sign);
   sign.name = label;
+  scene.add(group);
+}
+
+
+function AltitudeLever({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  const rail = useRef<HTMLDivElement>(null);
+  const pointer = useRef<number | null>(null);
+  const update = (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = rail.current?.getBoundingClientRect();
+    if (!rect) return;
+    const normalized = 1 - ((event.clientY - rect.top) / rect.height) * 2;
+    onChange(THREE.MathUtils.clamp(normalized, -1, 1));
+  };
+  return (
+    <div className="flex flex-col items-center gap-1.5 select-none">
+      <div
+        ref={rail}
+        className="relative h-[116px] w-12 touch-none rounded-full border border-white/20 bg-slate-950/65 shadow-inner backdrop-blur-md"
+        onPointerDown={(event) => { pointer.current = event.pointerId; event.currentTarget.setPointerCapture(event.pointerId); update(event); }}
+        onPointerMove={(event) => { if (pointer.current === event.pointerId) update(event); }}
+        onPointerUp={() => { pointer.current = null; onChange(0); }}
+        onPointerCancel={() => { pointer.current = null; onChange(0); }}
+        aria-label="Altitude throttle lever"
+      >
+        <span className="absolute left-1/2 top-2 -translate-x-1/2 text-[8px] font-bold text-sky-300">UP</span>
+        <span className="absolute bottom-2 left-1/2 -translate-x-1/2 text-[8px] font-bold text-sky-300">DOWN</span>
+        <span className="absolute left-1/2 top-1/2 h-[72%] w-px -translate-x-1/2 -translate-y-1/2 bg-white/25" />
+        <span
+          className="absolute left-1/2 h-7 w-9 rounded-lg border border-white/40 bg-gradient-to-b from-sky-300 to-blue-700 shadow-lg"
+          style={{ top: `calc(50% - ${value * 42}px)`, transform: "translate(-50%, -50%)" }}
+        />
+      </div>
+      <span className="text-[10px] font-semibold uppercase tracking-[0.15em] text-white/75">Altitude</span>
+    </div>
+  );
+}
+
+function makeApexStyleBlock(scene: THREE.Scene, x: number, z: number, wall: THREE.Material, trim: THREE.Material, glass: THREE.Material) {
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  const addBox = (w: number, h: number, d: number, px: number, py: number, pz: number, material: THREE.Material) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+    mesh.position.set(px, py, pz);
+    group.add(mesh);
+  };
+  const darkStone = new THREE.MeshStandardMaterial({ color: 0x55545a, roughness: 0.92 });
+  const blueGlass = new THREE.MeshStandardMaterial({ color: 0x287c9e, roughness: 0.25, metalness: 0.28 });
+  // Low, wide academic wings flank the taller glazed central tower.
+  addBox(19, 15, 13, -13, 7.5, 0, wall);
+  addBox(19, 15, 13, 13, 7.5, 0, wall);
+  addBox(12, 26, 14, 0, 13, -0.4, blueGlass);
+  addBox(20, 15.5, 0.55, -13, 7.6, 6.8, darkStone);
+  addBox(20, 15.5, 0.55, 13, 7.6, 6.8, darkStone);
+  // Repeated horizontal floor bands and windows keep geometry moderate.
+  for (let floor = 1; floor < 5; floor++) {
+    const y = floor * 3;
+    addBox(38, 0.16, 13.3, 0, y, 0, trim);
+    addBox(11.8, 0.14, 0.12, 0, y, 6.72, trim);
+  }
+  for (let floor = 0; floor < 8; floor++) {
+    for (let col = 0; col < 3; col++) {
+      addBox(2.7, 1.35, 0.12, -3.8 + col * 3.8, 2 + floor * 2.8, 6.9, glass);
+    }
+  }
+  for (let wing of [-1, 1]) {
+    for (let floor = 0; floor < 4; floor++) {
+      for (let col = 0; col < 5; col++) {
+        addBox(1.9, 1.15, 0.12, wing * (5 + col * 3.1), 2.2 + floor * 3.2, 6.98, glass);
+      }
+    }
+  }
+  // Entrance portico, triangular roof and the distinctive dark arch landmark.
+  addBox(13, 0.8, 5, 0, 2.8, 9.1, trim);
+  for (const px of [-5.7, 5.7]) {
+    const column = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 3.1, 7), wall);
+    column.position.set(px, 1.55, 10.6);
+    group.add(column);
+  }
+  const arch = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.24, 7, 28, Math.PI), darkStone);
+  arch.position.set(0, 4.2, 10.9);
+  arch.rotation.z = Math.PI;
+  group.add(arch);
+  const statue = new THREE.Mesh(new THREE.IcosahedronGeometry(0.72, 1), new THREE.MeshStandardMaterial({ color: 0xb88b3d, metalness: 0.6, roughness: 0.38 }));
+  statue.position.set(0, 2.7, 10.9);
+  group.add(statue);
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.7, 0.18), trim);
+  sign.position.set(0, 23.6, 6.9);
+  group.add(sign);
   scene.add(group);
 }
 
@@ -187,10 +275,12 @@ function StickControl({
 export function DroneRunView() {
   const host = useRef<HTMLDivElement>(null);
   const leftStick = useRef<Stick>({ x: 0, y: 0 });
+  const altitudeThrottle = useRef(0);
   const rightStick = useRef<Stick>({ x: 0, y: 0 });
   const keys = useRef<Set<string>>(new Set());
   const [left, setLeft] = useState<Stick>({ x: 0, y: 0 });
   const [right, setRight] = useState<Stick>({ x: 0, y: 0 });
+  const [altitudeLever, setAltitudeLever] = useState(0);
   const [ready, setReady] = useState(false);
   const [running, setRunning] = useState(false);
   const [cameraMode, setCameraMode] = useState<"chase" | "wide">("chase");
@@ -207,6 +297,7 @@ export function DroneRunView() {
 
   const setLeftControl = useCallback((value: Stick) => { leftStick.current = value; setLeft(value); }, []);
   const setRightControl = useCallback((value: Stick) => { rightStick.current = value; setRight(value); }, []);
+  const setAltitudeControl = useCallback((value: number) => { altitudeThrottle.current = value; setAltitudeLever(value); }, []);
 
   useEffect(() => {
     try {
@@ -282,6 +373,7 @@ export function DroneRunView() {
       makeBuilding(scene, -20, 12, 31, 19, 24, wall, trim, glass, "Apex Block");
     });
 
+    makeApexStyleBlock(scene, -20, 12, wall, trim, glass);
     const architecture = makeBuilding(scene, 23, -16, 25, 17, 19, lightWall, trim, glass, "Architecture Block");
     const multipurpose = makeBuilding(scene, 8, 34, 23, 16, 13, wall, trim, glass, "Multi Purpose Block");
     makeBuilding(scene, 45, 22, 27, 17, 21, lightWall, trim, glass, "Lecture Hall Complex");
@@ -290,7 +382,7 @@ export function DroneRunView() {
     void architecture; void multipurpose;
 
     const collisionBoxes: BuildingBox[] = [
-      { x: -20, z: 12, w: 33, d: 21, h: 25 },
+      { x: -20, z: 12, w: 40, d: 22, h: 27 },
       { x: 23, z: -16, w: 27, d: 19, h: 20 },
       { x: 8, z: 34, w: 25, d: 18, h: 14 },
       { x: 45, z: 22, w: 29, d: 19, h: 22 },
@@ -362,7 +454,7 @@ export function DroneRunView() {
       const ls = leftStick.current;
       const rs = rightStick.current;
       const yawInput = ls.x + (Number(keyboard.has("arrowright")) - Number(keyboard.has("arrowleft")));
-      const throttleInput = -ls.y + (Number(keyboard.has(" ")) - Number(keyboard.has("shift")));
+      const throttleInput = altitudeThrottle.current + (Number(keyboard.has(" ")) - Number(keyboard.has("shift")));
       const pitchInput = -rs.y + (Number(keyboard.has("w")) - Number(keyboard.has("s")));
       const rollInput = rs.x + (Number(keyboard.has("d")) - Number(keyboard.has("a")));
 
@@ -445,10 +537,11 @@ export function DroneRunView() {
       });
 
       if (cameraModeRef.current === "chase") {
+        // Nose points along forward (-Z at zero yaw); chase camera stays behind the tail.
         forward.set(Math.sin(state.yaw), 0, -Math.cos(state.yaw));
-        cameraPosition.copy(state.position).addScaledVector(forward, -15).add(new THREE.Vector3(0, 7.5, 0));
+        cameraPosition.copy(state.position).addScaledVector(forward, -18).add(new THREE.Vector3(0, 8.5, 0));
         camera.position.lerp(cameraPosition, 1 - Math.exp(-4.2 * dt));
-        cameraTarget.copy(state.position).add(new THREE.Vector3(0, 1.2, 0));
+        cameraTarget.copy(state.position).addScaledVector(forward, 5).add(new THREE.Vector3(0, 0.8, 0));
         camera.lookAt(cameraTarget);
       } else {
         camera.position.lerp(new THREE.Vector3(0, 105, 90), 1 - Math.exp(-2.2 * dt));
@@ -517,6 +610,7 @@ export function DroneRunView() {
     setMessage("Reset the scene. Tap Start Flight when ready.");
     setLeftControl({ x: 0, y: 0 });
     setRightControl({ x: 0, y: 0 });
+    setAltitudeControl(0);
   };
 
   return (
@@ -544,15 +638,9 @@ export function DroneRunView() {
           <button type="button" onClick={() => { const next = cameraModeRef.current === "chase" ? "wide" : "chase"; cameraModeRef.current = next; setCameraMode(next); }} className="absolute right-3 top-3 inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-slate-950/65 px-3 py-2 text-[11px] font-semibold text-white backdrop-blur-md"><Camera className="h-3.5 w-3.5" /> {cameraMode === "chase" ? "Wide view" : "Chase view"}</button>
           <div className="pointer-events-none absolute left-3 top-[86px] rounded-lg bg-slate-950/55 px-2.5 py-1.5 text-[10px] text-white/85 backdrop-blur">{message}</div>
 
-          <div className="absolute inset-x-0 bottom-3 flex items-end justify-between px-3 sm:px-5">
-            <StickControl label="Yaw and altitude joystick" side="Yaw · Altitude" value={left} onChange={setLeftControl} accent="linear-gradient(145deg,#4eb6ff,#1764b7)" />
-            <div className="mb-1 flex flex-col items-center gap-2">
-              <div className="flex gap-2">
-                <button type="button" onClick={() => setLeftControl({ x: 0, y: -1 })} onPointerUp={() => setLeftControl({ x: 0, y: 0 })} className="grid h-10 w-10 place-items-center rounded-xl border border-white/20 bg-slate-950/65 text-white backdrop-blur"><ArrowUp className="h-4 w-4" /></button>
-                <button type="button" onClick={() => setLeftControl({ x: 0, y: 1 })} onPointerUp={() => setLeftControl({ x: 0, y: 0 })} className="grid h-10 w-10 place-items-center rounded-xl border border-white/20 bg-slate-950/65 text-white backdrop-blur"><ArrowDown className="h-4 w-4" /></button>
-              </div>
-              <span className="rounded-lg bg-slate-950/60 px-2 py-1 text-[9px] font-semibold uppercase tracking-wider text-white/65">Climb / descend</span>
-            </div>
+          <div className="absolute inset-x-0 bottom-3 flex items-end justify-between gap-1 px-2 sm:px-5">
+            <StickControl label="Yaw joystick" side="Yaw" value={{ x: left.x, y: 0 }} onChange={(value) => setLeftControl({ x: value.x, y: 0 })} accent="linear-gradient(145deg,#4eb6ff,#1764b7)" />
+            <AltitudeLever value={altitudeLever} onChange={setAltitudeControl} />
             <StickControl label="Pitch and roll joystick" side="Pitch · Roll" value={right} onChange={setRightControl} accent="linear-gradient(145deg,#6fe2b0,#15835d)" />
           </div>
           {!ready && <div className="absolute inset-0 grid place-items-center bg-slate-950/50 text-sm font-semibold text-white">Building 3D campus…</div>}
@@ -571,7 +659,7 @@ export function DroneRunView() {
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="apple-card p-4">
           <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Phone controls</h3>
-          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">Left stick: yaw and altitude. Right stick: pitch forward/back and roll left/right. The climb and descend buttons provide quick vertical input. Use the camera toggle to switch between chase and overview views.</p>
+          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">Left stick: yaw. The centre altitude lever: climb and descend with proportional throttle. Right stick: pitch forward/back and roll left/right. The chase camera stays behind the drone tail while its nose points into the flight path. Use the camera toggle to switch between chase and overview views.</p>
         </div>
         <div className="apple-card p-4">
           <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Campus model & attribution</h3>
