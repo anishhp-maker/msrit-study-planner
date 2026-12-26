@@ -3,8 +3,8 @@
 import { useState } from "react";
 
 export function SimulationSandboxCard() {
-  const [cie1, setCie1] = useState(25);
-  const [cie2, setCie2] = useState(26);
+  const [cie1, setCie1] = useState(0);
+  const [cie2, setCie2] = useState(0);
   const [targetTotal, setTargetTotal] = useState(85);
 
   const cieAvg = Math.round(((cie1 + cie2) / 60) * 50);
