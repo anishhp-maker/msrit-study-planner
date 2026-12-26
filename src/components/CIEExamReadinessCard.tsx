@@ -2,13 +2,12 @@
 
 import { ArrowRight } from "lucide-react";
 import { MotionButton } from "@/components/MotionButton";
-import { SUBJECTS } from "@/data/mockData";
 
 interface CIEExamReadinessCardProps {
   readinessPct: number;
   completedTopics: number;
   totalTopics: number;
-  nextExamLabel: string;
+  completedTests: number;
   onOpenSyllabus?: () => void;
   onOpenAnalytics?: () => void;
   onStartQuiz: () => void;
@@ -18,7 +17,7 @@ export function CIEExamReadinessCard({
   readinessPct,
   completedTopics,
   totalTopics,
-  nextExamLabel,
+  completedTests,
   onOpenSyllabus,
   onOpenAnalytics,
   onStartQuiz,
@@ -33,8 +32,8 @@ export function CIEExamReadinessCard({
         <h2 className="text-[15px] font-semibold tracking-subhead-tight text-[#1d1d1f] dark:text-[#f5f5f7]">
           CIE Readiness
         </h2>
-        <span className="rounded-full bg-[#34c759]/12 px-2.5 py-0.5 text-[11.5px] font-medium text-[#248a3d] dark:text-[#30d158]">
-          On track
+        <span className="rounded-full bg-black/[0.05] px-2.5 py-0.5 text-[11.5px] font-medium text-apple-subtle-light dark:bg-white/[0.08] dark:text-apple-subtle-dark">
+          {readinessPct === 0 ? "Not assessed" : "Live estimate"}
         </span>
       </div>
 
@@ -68,19 +67,20 @@ export function CIEExamReadinessCard({
               {readinessPct}%
             </span>
             <span className="mt-1 text-[11px] text-apple-subtle-light dark:text-apple-subtle-dark">
-              complete
+              readiness
             </span>
           </div>
         </div>
 
         <div className="flex-1">
           <p className="text-[13px] leading-relaxed text-[#6e6e73] dark:text-[#a1a1a6]">
-            Next internal exam is{" "}
-            <strong className="font-semibold text-[#1d1d1f] dark:text-[#f5f5f7]">{nextExamLabel}</strong>. You have
-            completed <span className="tabular">{completedTopics}</span> of{" "}
-            <span className="tabular">{totalTopics}</span> modules across {SUBJECTS.length} courses.
+            {readinessPct === 0
+              ? "Your tracker is reset. Complete a practice test, mark syllabus modules, and finish planner tasks to build your readiness estimate."
+              : `Your estimate is based on ${completedTests} completed practice test(s), ${completedTopics} of ${totalTopics} syllabus topics, and completed planner tasks.`}
           </p>
-
+          <p className="mt-2 text-[11px] leading-relaxed text-apple-subtle-light dark:text-apple-subtle-dark">
+            Formula: 60% test accuracy + 30% syllabus completion + 10% task completion. This is a study-progress estimate, not an official CIE prediction.
+          </p>
           <div className="mt-3.5 flex flex-wrap gap-2">
             <MotionButton variant="secondary" size="sm" onClick={onOpenSyllabus ?? onStartQuiz}>
               Open Syllabus
