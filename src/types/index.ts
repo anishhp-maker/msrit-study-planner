@@ -1,4 +1,4 @@
-export type TabKey = "overview" | "planner" | "checklist" | "tests" | "analytics" | "campus";
+export type TabKey = "overview" | "planner" | "checklist" | "tests" | "analytics" | "campus" | "drone";
 
 export type Priority = "high" | "medium" | "low";
 
