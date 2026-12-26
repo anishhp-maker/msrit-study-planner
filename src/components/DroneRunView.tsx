@@ -297,7 +297,7 @@ export function DroneRunView() {
   const cameraModeRef = useRef<"chase" | "wide">("chase");
   const touchLookRef = useRef(false);
   const cameraDrag = useRef<{ id: number; x: number; y: number } | null>(null);
-  const cameraOrbit = useRef({ yaw: 0, pitch: 0.22 });
+  const cameraOrbit = useRef({ pitch: 0.22 });
   const resetRequested = useRef(false);
 
   const setRightControl = useCallback((value: Stick) => { rightStick.current = value; setRight(value); }, []);
@@ -433,7 +433,7 @@ export function DroneRunView() {
     const pointerMove = (event: PointerEvent) => {
       const drag = cameraDrag.current;
       if (!touchLookRef.current || !drag || drag.id !== event.pointerId) return;
-      cameraOrbit.current.yaw += (event.clientX - drag.x) * 0.008;
+      state.yaw += (event.clientX - drag.x) * 0.008;
       cameraOrbit.current.pitch = THREE.MathUtils.clamp(cameraOrbit.current.pitch - (event.clientY - drag.y) * 0.006, -0.12, 0.95);
       drag.x = event.clientX; drag.y = event.clientY;
     };
@@ -542,7 +542,7 @@ export function DroneRunView() {
       });
 
       if (cameraModeRef.current === "chase") {
-        const orbitYaw = state.yaw + (touchLookRef.current ? cameraOrbit.current.yaw : 0);
+        const orbitYaw = state.yaw;
         const orbitPitch = touchLookRef.current ? cameraOrbit.current.pitch : 0.22;
         const horizontal = Math.cos(orbitPitch) * 18;
         cameraPosition.set(state.position.x - Math.sin(orbitYaw) * horizontal, state.position.y + 8.5 + Math.sin(orbitPitch) * 18, state.position.z + Math.cos(orbitYaw) * horizontal);
@@ -645,7 +645,7 @@ export function DroneRunView() {
           </div>
           <div className="absolute right-3 top-3 flex flex-col gap-2">
             <button type="button" onClick={() => { const next = cameraModeRef.current === "chase" ? "wide" : "chase"; cameraModeRef.current = next; setCameraMode(next); }} className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-slate-950/65 px-3 py-2 text-[11px] font-semibold text-white backdrop-blur-md"><Camera className="h-3.5 w-3.5" /> {cameraMode === "chase" ? "Wide view" : "Chase view"}</button>
-            <button type="button" onClick={() => { const next = !touchLookRef.current; touchLookRef.current = next; setTouchLook(next); cameraOrbit.current = { yaw: 0, pitch: 0.22 }; }} className={"rounded-xl border px-3 py-2 text-[11px] font-semibold text-white backdrop-blur-md " + (touchLook ? "border-sky-300 bg-sky-600/80" : "border-white/20 bg-slate-950/65")}>{touchLook ? "Touch camera: ON" : "Touch camera: OFF"}</button>
+            <button type="button" onClick={() => { const next = !touchLookRef.current; touchLookRef.current = next; setTouchLook(next); cameraOrbit.current = { pitch: 0.22 }; }} className={"rounded-xl border px-3 py-2 text-[11px] font-semibold text-white backdrop-blur-md " + (touchLook ? "border-sky-300 bg-sky-600/80" : "border-white/20 bg-slate-950/65")}>{touchLook ? "Touch camera: ON" : "Touch camera: OFF"}</button>
           </div>
           <div className="pointer-events-none absolute left-3 top-[86px] rounded-lg bg-slate-950/55 px-2.5 py-1.5 text-[10px] text-white/85 backdrop-blur">{message}</div>
 
@@ -669,7 +669,7 @@ export function DroneRunView() {
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="apple-card p-4">
           <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Phone controls</h3>
-          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">Right stick: pitch forward/back and roll left/right. The centre altitude lever controls climb and descent. Yaw is fixed to the flight direction. Turn on Touch camera, then drag over the 3D scene with your finger to orbit the view. Use the camera toggle to switch between chase and overview views.</p>
+          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">Right stick: pitch forward/back and roll left/right. The centre altitude lever controls climb and descent. Turn on Touch camera and drag horizontally to rotate the drone and chase camera together; the drone always faces the direction the chase camera faces. Drag vertically to adjust camera elevation. Use the camera toggle to switch between chase and overview views.</p>
         </div>
         <div className="apple-card p-4">
           <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Campus model & attribution</h3>
