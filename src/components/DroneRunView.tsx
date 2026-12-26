@@ -1001,7 +1001,14 @@ export function DroneRunView() {
     setMessage("Flight active — fly through the glowing rings.");
   };
   const reset = () => {
+    // Clear every held input before the animation loop applies the reset.
+    // This prevents stale keyboard thrust or an in-progress camera drag from
+    // carrying over into the next run (especially after focus changes).
     runningRef.current = false;
+    keys.current.clear();
+    cameraDrag.current = null;
+    altitudeThrottle.current = 0;
+    rightStick.current = { x: 0, y: 0 };
     resetRequested.current = true;
     setRunning(false);
     setFinished(false);
