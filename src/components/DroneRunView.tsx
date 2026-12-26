@@ -8,75 +8,129 @@ type Stick = { x: number; y: number };
 type BuildingBox = { x: number; z: number; w: number; d: number; h: number };
 
 const COURSE = [
-  { name: "Apex Block", position: new THREE.Vector3(-20, 13, 28) },
-  { name: "Architecture Block", position: new THREE.Vector3(23, 12, -29) },
+  { name: "Apex Block", position: new THREE.Vector3(12, 13, 25) },
+  { name: "Architecture Block", position: new THREE.Vector3(-64, 12, 99) },
   { name: "Multi Purpose Block", position: new THREE.Vector3(8, 10, 47) },
-  { name: "Return to Apex", position: new THREE.Vector3(-20, 13, 28) },
+  { name: "Return to Apex", position: new THREE.Vector3(12, 13, 25) },
 ];
 
-function makeBuilding(
+
+function makeDetailedCampusBlock(
   scene: THREE.Scene,
   x: number, z: number, width: number, depth: number, height: number,
   wall: THREE.Material, trim: THREE.Material, glass: THREE.Material,
-  label: string,
-  photoTexture?: THREE.Texture | null,
+  label: string, style: "glass" | "stone" | "terracotta" | "heritage" | "industrial" = "stone",
 ) {
+  // All dimensions in this scene are metres. Footprints are estimates derived
+  // from published built-up areas and visual references, not surveyed plans.
   const group = new THREE.Group();
   group.position.set(x, 0, z);
-  const base = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), wall);
-  base.position.y = height / 2;
-  base.castShadow = false;
-  base.receiveShadow = true;
-  group.add(base);
+  const detail = new THREE.MeshStandardMaterial({
+    color: style === "terracotta" ? 0x9c6650 : style === "heritage" ? 0xb99b73 : style === "industrial" ? 0x68747b : 0x777f86,
+    roughness: 0.88,
+  });
+  const darkGlass = new THREE.MeshStandardMaterial({ color: 0x244e68, roughness: 0.24, metalness: 0.28 });
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x454c52, roughness: 0.9 });
+  const add = (w: number, h: number, d: number, px: number, py: number, pz: number, mat: THREE.Material) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(px, py, pz);
+    m.receiveShadow = true;
+    group.add(m);
+    return m;
+  };
 
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(width + 0.7, 0.65, depth + 0.7), trim);
-  roof.position.y = height + 0.25;
-  group.add(roof);
-
-  const floorCount = Math.max(2, Math.floor(height / 3.1));
-  for (let floor = 1; floor < floorCount; floor += 1) {
-    const band = new THREE.Mesh(new THREE.BoxGeometry(width + 0.08, 0.13, depth + 0.08), trim);
-    band.position.y = (height / floorCount) * floor;
-    group.add(band);
+  add(width, height, depth, 0, height / 2, 0, wall);
+  // A proper plinth, floor bands, parapet and corner piers give each block depth.
+  add(width + 0.8, 0.55, depth + 0.8, 0, 0.28, 0, trim);
+  const floors = Math.max(2, Math.round(height / 3.4));
+  for (let floor = 1; floor < floors; floor++) {
+    const y = floor * height / floors;
+    add(width + 0.35, 0.16, depth + 0.35, 0, y, 0, detail);
+  }
+  for (const sx of [-1, 1]) {
+    add(0.65, height, depth + 0.28, sx * (width / 2 - 0.33), height / 2, 0, trim);
+  }
+  add(width + 0.9, 0.7, depth + 0.9, 0, height + 0.22, 0, roofMat);
+  // Raised roof plant room and ventilation housings.
+  add(width * 0.28, 1.5, depth * 0.3, -width * 0.22, height + 1.25, -depth * 0.18, trim);
+  for (let i = 0; i < 3; i++) {
+    add(1.1, 0.55, 1.1, width * 0.18 + i * 1.6, height + 0.85, -depth * 0.2, detail);
   }
 
-  const windowRows = Math.min(6, floorCount);
-  const columns = Math.min(10, Math.max(3, Math.floor(width / 2.5)));
-  const windowGeo = new THREE.BoxGeometry(Math.max(0.55, width / columns * 0.54), 1.05, 0.08);
-  const windows = new THREE.InstancedMesh(windowGeo, glass, windowRows * columns * 2);
-  const windowTransform = new THREE.Object3D();
-  let windowIndex = 0;
-  for (let row = 0; row < windowRows; row += 1) {
-    for (let col = 0; col < columns; col += 1) {
-      const y = 1.6 + row * (height / windowRows);
-      windowTransform.position.set(-width / 2 + (width / (columns + 1)) * (col + 1), y, depth / 2 + 0.055);
-      windowTransform.rotation.set(0, 0, 0);
-      windowTransform.updateMatrix();
-      windows.setMatrixAt(windowIndex++, windowTransform.matrix);
-
-      windowTransform.position.set(width / 2 + 0.055, y, -depth / 2 + (depth / (columns + 1)) * (col + 1));
-      windowTransform.rotation.set(0, Math.PI / 2, 0);
-      windowTransform.updateMatrix();
-      windows.setMatrixAt(windowIndex++, windowTransform.matrix);
+  // Instanced windows on all four elevations keep the model detailed but light.
+  const rows = Math.max(2, floors - 1);
+  const frontCols = Math.max(4, Math.floor(width / 2.6));
+  const sideCols = Math.max(3, Math.floor(depth / 2.8));
+  const windowGeo = new THREE.BoxGeometry(1.55, 1.55, 0.12);
+  const windows = new THREE.InstancedMesh(windowGeo, style === "glass" ? darkGlass : glass, rows * (frontCols + sideCols) * 2);
+  const dummy = new THREE.Object3D();
+  let wi = 0;
+  for (let row = 0; row < rows; row++) {
+    const y = 2.0 + row * (height - 3.5) / rows;
+    for (let col = 0; col < frontCols; col++) {
+      const px = -width / 2 + (col + 1) * width / (frontCols + 1);
+      dummy.position.set(px, y, depth / 2 + 0.08);
+      dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); windows.setMatrixAt(wi++, dummy.matrix);
+      dummy.position.set(px, y, -depth / 2 - 0.08);
+      dummy.updateMatrix(); windows.setMatrixAt(wi++, dummy.matrix);
+    }
+    for (let col = 0; col < sideCols; col++) {
+      const pz = -depth / 2 + (col + 1) * depth / (sideCols + 1);
+      dummy.position.set(width / 2 + 0.08, y, pz);
+      dummy.rotation.set(0, Math.PI / 2, 0); dummy.updateMatrix(); windows.setMatrixAt(wi++, dummy.matrix);
+      dummy.position.set(-width / 2 - 0.08, y, pz);
+      dummy.updateMatrix(); windows.setMatrixAt(wi++, dummy.matrix);
     }
   }
   windows.instanceMatrix.needsUpdate = true;
   group.add(windows);
 
-  if (photoTexture) {
-    const photo = new THREE.Mesh(
-      new THREE.PlaneGeometry(Math.min(width * 0.7, 18), Math.min(height * 0.62, 11)),
-      new THREE.MeshBasicMaterial({ map: photoTexture, toneMapped: false }),
-    );
-    photo.position.set(0, Math.min(height * 0.58, height - 2), depth / 2 + 0.12);
-    group.add(photo);
+  // Vertical sun-breakers / façade fins vary by building type.
+  const finCount = Math.max(4, Math.floor(width / 6));
+  for (let i = 0; i <= finCount; i++) {
+    const px = -width / 2 + i * width / finCount;
+    if (style === "glass") {
+      add(0.18, height - 1, 0.22, px, height / 2, depth / 2 + 0.16, trim);
+    } else if (style === "terracotta") {
+      add(0.24, height - 1, 0.28, px, height / 2, depth / 2 + 0.18, detail);
+    }
   }
 
-  const sign = new THREE.Mesh(new THREE.BoxGeometry(Math.min(width * 0.55, 10), 0.65, 0.2), trim);
-  sign.position.set(0, height - 1.1, depth / 2 + 0.13);
-  group.add(sign);
+  // Ground-floor glazed lobby, entrance canopy, columns and access steps.
+  const lobbyW = Math.min(width * 0.34, 11);
+  add(lobbyW, 2.5, 0.18, 0, 1.55, depth / 2 + 0.12, darkGlass);
+  add(lobbyW + 2.2, 0.42, 4.2, 0, 3.0, depth / 2 + 2.0, trim);
+  for (const px of [-lobbyW / 2 - 0.65, lobbyW / 2 + 0.65]) {
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 2.9, 8), wall);
+    pillar.position.set(px, 1.48, depth / 2 + 3.45);
+    group.add(pillar);
+  }
+  for (let step = 0; step < 4; step++) {
+    add(lobbyW + 3.2 - step * 0.65, 0.22, 0.8, 0, 0.11 + step * 0.22, depth / 2 + 4.5 + step * 0.65, detail);
+  }
+  const sign = add(Math.min(width * 0.5, 10), 0.72, 0.22, 0, height - 1.35, depth / 2 + 0.2, trim);
   sign.name = label;
   scene.add(group);
+}
+
+function createScalePerson(scene: THREE.Scene, x: number, z: number) {
+  // 1.72 m reference figure beside the buildings, useful for judging drone scale.
+  const person = new THREE.Group();
+  const clothes = new THREE.MeshStandardMaterial({ color: 0x315b72, roughness: 0.9 });
+  const skin = new THREE.MeshStandardMaterial({ color: 0xb98768, roughness: 0.9 });
+  const legs = new THREE.MeshStandardMaterial({ color: 0x303944, roughness: 0.9 });
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 0.72, 7), clothes);
+  torso.position.y = 1.12; person.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6), skin);
+  head.position.y = 1.62; person.add(head);
+  for (const side of [-1, 1]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.58, 6), legs);
+    leg.position.set(side * 0.11, 0.36, 0); person.add(leg);
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.58, 6), skin);
+    arm.position.set(side * 0.25, 1.13, 0); arm.rotation.z = side * -0.12; person.add(arm);
+  }
+  person.position.set(x, 0, z);
+  scene.add(person);
 }
 
 
@@ -116,6 +170,7 @@ function AltitudeLever({ value, onChange }: { value: number; onChange: (value: n
 function makeApexStyleBlock(scene: THREE.Scene, x: number, z: number, wall: THREE.Material, trim: THREE.Material, glass: THREE.Material) {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
+  group.scale.set(1, 1, 1.55);
   const addBox = (w: number, h: number, d: number, px: number, py: number, pz: number, material: THREE.Material) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
     mesh.position.set(px, py, pz);
@@ -234,51 +289,51 @@ function createApexQuadrangle(scene: THREE.Scene, x: number, z: number) {
   const benchMat = new THREE.MeshStandardMaterial({ color: 0x594b3e, roughness: 0.85 });
   const metal = new THREE.MeshStandardMaterial({ color: 0x343e45, metalness: 0.45, roughness: 0.55 });
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(76, 50), paver);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(84, 84), paver);
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(x, -0.12, z);
   scene.add(ground);
 
   // Interlocking rectangular paver joints, kept subtle at flight-camera distance.
   const seam = new THREE.MeshStandardMaterial({ color: 0x777d78, roughness: 1 });
-  for (let row = -12; row <= 12; row++) {
-    const line = new THREE.Mesh(new THREE.BoxGeometry(76, 0.018, 0.045), seam);
+  for (let row = -21; row <= 21; row++) {
+    const line = new THREE.Mesh(new THREE.BoxGeometry(84, 0.018, 0.045), seam);
     line.position.set(x, -0.075, z + row);
     scene.add(line);
   }
-  for (let col = -18; col <= 18; col++) {
-    const line = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.018, 50), seam);
+  for (let col = -21; col <= 21; col++) {
+    const line = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.018, 84), seam);
     line.position.set(x + col * 2, -0.075, z);
     scene.add(line);
   }
 
   // The red brick walkway runs from the Apex memorial into the quadrangle.
-  const centralWalk = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 49), red);
+  const centralWalk = new THREE.Mesh(new THREE.PlaneGeometry(4.8, 83), red);
   centralWalk.rotation.x = -Math.PI / 2;
   centralWalk.position.set(x, -0.045, z + 0.5);
   scene.add(centralWalk);
-  const crossWalk = new THREE.Mesh(new THREE.PlaneGeometry(76, 2.6), red);
+  const crossWalk = new THREE.Mesh(new THREE.PlaneGeometry(84, 2.6), red);
   crossWalk.rotation.x = -Math.PI / 2;
   crossWalk.position.set(x, -0.04, z + 8);
   scene.add(crossWalk);
 
   // Low boundary kerbs and landscaped edges; keep the central flight corridor clear.
   for (const side of [-1, 1]) {
-    const bx = x + side * 34;
-    const border = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.42, 38), kerb);
+    const bx = x + side * 38;
+    const border = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.42, 68), kerb);
     border.position.set(bx, 0.18, z + 1);
     scene.add(border);
-    const bed = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.18, 36), soil);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.18, 66), soil);
     bed.position.set(bx, 0.48, z + 1);
     scene.add(bed);
     for (let j = 0; j < 4; j++) {
-      createTree(scene, bx, z - 12 + j * 8, 0.7, new THREE.MeshStandardMaterial({ color: 0x6c4c32 }), new THREE.MeshStandardMaterial({ color: 0x39764b }));
+      createTree(scene, bx, z - 24 + j * 16, 0.7, new THREE.MeshStandardMaterial({ color: 0x6c4c32 }), new THREE.MeshStandardMaterial({ color: 0x39764b }));
     }
   }
 
   // Simple campus benches and slim bollard lights around the perimeter.
   for (let i = 0; i < 4; i++) {
-    const bx = x - 24 + i * 16;
+    const bx = x - 30 + i * 20;
     const bench = new THREE.Group();
     const seat = new THREE.Mesh(new THREE.BoxGeometry(3.0, 0.18, 0.7), benchMat);
     seat.position.y = 0.72;
@@ -290,14 +345,14 @@ function createApexQuadrangle(scene: THREE.Scene, x: number, z: number) {
       leg.position.set(lx, 0.35, 0);
       bench.add(leg);
     }
-    bench.position.set(bx, 0, z + 20);
+    bench.position.set(bx, 0, z + 31);
     scene.add(bench);
 
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 3.8, 6), metal);
-    pole.position.set(x - 30 + i * 20, 1.9, z - 18);
+    pole.position.set(x - 34 + i * 22, 1.9, z - 32);
     scene.add(pole);
     const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.16, 0.38), new THREE.MeshStandardMaterial({ color: 0xffe6a3, emissive: 0xffd27a, emissiveIntensity: 0.2 }));
-    lamp.position.set(x - 30 + i * 20, 3.85, z - 18);
+    lamp.position.set(x - 34 + i * 22, 3.85, z - 32);
     scene.add(lamp);
   }
 }
@@ -334,7 +389,8 @@ function createDrone(scene: THREE.Scene) {
     drone.add(rotor);
     rotors.push(rotor);
   });
-  drone.position.set(-20, 8, 48);
+  drone.position.set(-20, 8, 49);
+  drone.scale.setScalar(0.35);
   drone.userData.rotors = rotors;
   scene.add(drone);
   return drone;
@@ -488,24 +544,35 @@ export function DroneRunView() {
     const trunk = new THREE.MeshStandardMaterial({ color: 0x6c4c32, roughness: 1 });
     const leaves = new THREE.MeshStandardMaterial({ color: 0x39764b, roughness: 1 });
 
-    // Apex is built from separate architectural volumes and window geometry.
-    makeApexStyleBlock(scene, -20, 12, wall, trim, glass);
+    // Campus is laid out in metres around an 84 m square central quadrangle.
+    // Apex sits at the upper-right corner of that square, not in its centre.
+    makeApexStyleBlock(scene, 12, 4, wall, trim, glass);
     createApexQuadrangle(scene, -20, 49);
 
-    // Nearby campus blocks frame the open quadrangle instead of occupying it.
-    makeBuilding(scene, 43, 47, 24, 18, 17, lightWall, trim, glass, "Academic Block");
-    makeBuilding(scene, -64, 47, 22, 18, 15, wall, trim, glass, "Academic Wing");
-    makeBuilding(scene, 23, -27, 25, 17, 19, lightWall, trim, glass, "Architecture Block");
-    makeBuilding(scene, 49, -26, 27, 18, 21, wall, trim, glass, "Lecture Hall Complex");
-    makeBuilding(scene, -52, -27, 24, 17, 16, wall, trim, glass, "Engineering Sciences Block");
+    // Distinct block footprints, heights and façade treatments. Dimensions are
+    // estimated from published built-up areas and photo references.
+    makeDetailedCampusBlock(scene, -62, 4, 42, 27, 22, wall, trim, glass, "Engineering Sciences Block (ESB)", "glass");
+    makeDetailedCampusBlock(scene, 49, 4, 32, 25, 18, lightWall, trim, glass, "DES Block", "stone");
+    makeDetailedCampusBlock(scene, 48, 82, 42, 29, 20, wall, trim, glass, "Lecture Hall Complex (LHC)", "terracotta");
+    makeDetailedCampusBlock(scene, -64, 83, 29, 23, 16, lightWall, trim, glass, "Architecture Block", "terracotta");
+    makeDetailedCampusBlock(scene, 12, 101, 34, 25, 17, wall, trim, glass, "Research & Development Block", "glass");
+    makeDetailedCampusBlock(scene, -67, -43, 34, 25, 12, lightWall, trim, glass, "Workshop Block", "industrial");
+    makeDetailedCampusBlock(scene, 48, -43, 23, 19, 9, wall, trim, glass, "Heritage Block", "heritage");
+    makeDetailedCampusBlock(scene, -5, -91, 44, 30, 12, lightWall, trim, glass, "Sports & Fitness Block", "industrial");
+    makeDetailedCampusBlock(scene, 78, 42, 18, 16, 10, wall, trim, glass, "Bhaskara Block", "heritage");
+    createScalePerson(scene, 43, 23);
 
     const collisionBoxes: BuildingBox[] = [
-      { x: -20, z: 12, w: 40, d: 23, h: 27 },
-      { x: 43, z: 47, w: 26, d: 20, h: 18 },
-      { x: -64, z: 47, w: 24, d: 20, h: 16 },
-      { x: 23, z: -27, w: 27, d: 19, h: 20 },
-      { x: 49, z: -26, w: 29, d: 20, h: 22 },
-      { x: -52, z: -27, w: 26, d: 19, h: 17 },
+      { x: 12, z: 4, w: 54, d: 31, h: 28 },
+      { x: -62, z: 4, w: 44, d: 29, h: 23 },
+      { x: 49, z: 4, w: 34, d: 27, h: 19 },
+      { x: 48, z: 82, w: 44, d: 31, h: 21 },
+      { x: -64, z: 83, w: 31, d: 25, h: 17 },
+      { x: 12, z: 101, w: 36, d: 27, h: 18 },
+      { x: -67, z: -43, w: 36, d: 27, h: 13 },
+      { x: 48, z: -43, w: 25, d: 21, h: 10 },
+      { x: -5, z: -91, w: 46, d: 32, h: 13 },
+      { x: 78, z: 42, w: 20, d: 18, h: 11 },
     ];
 
     for (let i = 0; i < 30; i += 1) {
@@ -520,7 +587,7 @@ export function DroneRunView() {
     checkpointMeshes.forEach((mesh, index) => { if (index !== 0) mesh.visible = false; });
 
     const state = {
-      position: new THREE.Vector3(-20, 8, 48),
+      position: new THREE.Vector3(-20, 8, 49),
       velocity: new THREE.Vector3(),
       yaw: 0,
       pitch: 0,
@@ -592,7 +659,7 @@ export function DroneRunView() {
       const rollInput = rs.x + (Number(keyboard.has("d")) - Number(keyboard.has("a")));
 
       if (resetRequested.current) {
-        state.position.set(-20, 8, 48);
+        state.position.set(-20, 8, 49);
         state.velocity.set(0, 0, 0);
         state.yaw = 0; state.pitch = 0; state.roll = 0;
         state.elapsed = 0; state.checkpoint = 0; state.completed = false;
@@ -800,7 +867,7 @@ export function DroneRunView() {
         </div>
         <div className="apple-card p-4">
           <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Campus model & attribution</h3>
-          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">Apex Block is reconstructed from separate 3D architectural volumes: blue-glass tower, stone-finished wings, window grids, entrance canopy, columns, memorial arch and a low-poly statue. The quadrangle uses interlocking pavers, a red central walkway, planted edges and perimeter details. Reference photographs: official MSRIT site and campus gallery; geometry is an approximation, not a surveyed 3D scan.</p>
+          <p className="mt-2 text-xs leading-5 text-apple-subtle-light dark:text-apple-subtle-dark">The campus uses metre-based estimated footprints and heights, with a 0.7 m-class drone model and a 1.72 m human scale reference. Apex is placed at the upper-right edge of the square quadrangle. ESB, DES, LHC, Architecture, R&D, Workshop, Heritage, Sports & Fitness and Bhaskara have distinct 3D façades, window grids, roof plant, entrances and steps. Dimensions are informed by published block areas and online photographs, not surveyed architectural drawings.</p>
           <a className="mt-2 inline-block text-xs font-semibold text-apple-blue hover:underline" href="https://msrit.edu/assets/admissions/brochure-2026.pdf" target="_blank" rel="noreferrer">Official MSRIT campus brochure</a>
         </div>
       </div>
