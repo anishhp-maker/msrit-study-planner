@@ -96,8 +96,8 @@ function AltitudeLever({ value, onChange }: { value: number; onChange: (value: n
         className="relative h-[116px] w-12 touch-none rounded-full border border-white/20 bg-slate-950/65 shadow-inner backdrop-blur-md"
         onPointerDown={(event) => { pointer.current = event.pointerId; event.currentTarget.setPointerCapture(event.pointerId); update(event); }}
         onPointerMove={(event) => { if (pointer.current === event.pointerId) update(event); }}
-        onPointerUp={() => { pointer.current = null; onChange(0); }}
-        onPointerCancel={() => { pointer.current = null; onChange(0); }}
+        onPointerUp={() => { pointer.current = null; }}
+        onPointerCancel={() => { pointer.current = null; }}
         aria-label="Altitude throttle lever"
       >
         <span className="absolute left-1/2 top-2 -translate-x-1/2 text-[8px] font-bold text-sky-300">UP</span>
@@ -189,6 +189,10 @@ function createDrone(scene: THREE.Scene) {
   const nose = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.18, 0.36), accent);
   nose.position.set(0, 0.13, -0.58);
   drone.add(nose);
+  const noseTip = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.62, 4), accent);
+  noseTip.rotation.x = -Math.PI / 2;
+  noseTip.position.set(0, 0.13, -0.96);
+  drone.add(noseTip);
   const rotors: THREE.Group[] = [];
   const arms = [[-1.05, 0, -0.85], [1.05, 0, -0.85], [-1.05, 0, 0.85], [1.05, 0, 0.85]];
   arms.forEach(([x, y, z]) => {
