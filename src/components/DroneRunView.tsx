@@ -113,6 +113,21 @@ function makeDetailedCampusBlock(
   scene.add(group);
 }
 
+function campusTexture(kind: string, rx: number, ry: number) {
+  const canvas = document.createElement("canvas"); canvas.width = 256; canvas.height = 256;
+  const ctx = canvas.getContext("2d"); if (!ctx) return null;
+  const base: Record<string, string> = { plaster: "#d8d2c7", stone: "#656b6d", glass: "#245a73", paver: "#aaa99f", asphalt: "#383e41", grass: "#536e49" };
+  ctx.fillStyle = base[kind] || "#888888"; ctx.fillRect(0, 0, 256, 256);
+  let seed = kind.length * 971; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 2600; i++) { ctx.globalAlpha = 0.08 + rnd() * 0.13; ctx.fillStyle = rnd() > 0.5 ? "#ffffff" : "#17232a"; const x = rnd() * 256, y = rnd() * 256; ctx.fillRect(x, y, 1 + rnd() * 2, 1 + rnd() * 2); }
+  ctx.globalAlpha = 1;
+  if (kind === "paver") { ctx.strokeStyle = "rgba(65,68,64,.35)"; ctx.lineWidth = 2; for (let y = 0; y <= 256; y += 32) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(256,y); ctx.stroke(); } for (let x = 0; x <= 256; x += 32) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,256); ctx.stroke(); } }
+  if (kind === "glass") { const g = ctx.createLinearGradient(0,0,256,256); g.addColorStop(0,"rgba(190,225,240,.3)"); g.addColorStop(1,"rgba(10,35,55,.15)"); ctx.fillStyle=g; ctx.fillRect(0,0,256,256); }
+  if (kind === "grass") { ctx.strokeStyle="rgba(170,190,120,.25)"; for(let i=0;i<300;i++){const x=rnd()*256,y=rnd()*256;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+2,y-5);ctx.stroke();} }
+  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(rx,ry); map.anisotropy=4; return map;
+}
+function useCampusTexture(mat: THREE.MeshStandardMaterial, kind: string, rx: number, ry: number) { const map = campusTexture(kind,rx,ry); if(map){mat.map=map;mat.color.set(0xffffff);mat.needsUpdate=true;} }
+
 function createScalePerson(scene: THREE.Scene, x: number, z: number) {
   // 1.72 m reference figure beside the buildings, useful for judging drone scale.
   const person = new THREE.Group();
@@ -282,7 +297,8 @@ function createTree(scene: THREE.Scene, x: number, z: number, scale: number, tru
 
 
 function createApexQuadrangle(scene: THREE.Scene, x: number, z: number) {
-  const paver = new THREE.MeshStandardMaterial({ color: 0x9b9e98, roughness: 1 });
+  const paver = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+  useCampusTexture(paver, "paver", 2, 2);
   const red = new THREE.MeshStandardMaterial({ color: 0x9b5148, roughness: 1 });
   const kerb = new THREE.MeshStandardMaterial({ color: 0x666c68, roughness: 1 });
   const planter = new THREE.MeshStandardMaterial({ color: 0x777d70, roughness: 1 });
@@ -681,14 +697,17 @@ export function DroneRunView() {
     sun.position.set(-45, 80, 35);
     scene.add(sun);
 
-    const groundMat = new THREE.MeshStandardMaterial({ color: 0x78936a, roughness: 1 });
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+    useCampusTexture(groundMat, "grass", 7, 7);
     const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 220), groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.position.y = -0.35;
     scene.add(ground);
 
-    const roadMat = new THREE.MeshStandardMaterial({ color: 0x626b72, roughness: 0.95 });
-    const pathMat = new THREE.MeshStandardMaterial({ color: 0xc9bda5, roughness: 1 });
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 });
+    const pathMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+    useCampusTexture(roadMat, "asphalt", 2, 18);
+    useCampusTexture(pathMat, "paver", 1, 18);
     const road1 = new THREE.Mesh(new THREE.PlaneGeometry(18, 170), roadMat);
     road1.rotation.x = -Math.PI / 2; road1.position.set(0, -0.2, 0); scene.add(road1);
     const road2 = new THREE.Mesh(new THREE.PlaneGeometry(170, 13), roadMat);
@@ -696,9 +715,12 @@ export function DroneRunView() {
     const path = new THREE.Mesh(new THREE.PlaneGeometry(8, 150), pathMat);
     path.rotation.x = -Math.PI / 2; path.position.set(-28, -0.12, 0); scene.add(path);
 
-    const wall = new THREE.MeshStandardMaterial({ color: 0xd8c9b5, roughness: 0.92 });
-    const trim = new THREE.MeshStandardMaterial({ color: 0x555d66, roughness: 0.75 });
-    const glass = new THREE.MeshStandardMaterial({ color: 0x5d9db5, roughness: 0.28, metalness: 0.32 });
+    const wall = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
+    const trim = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.28, metalness: 0.32 });
+    useCampusTexture(wall, "plaster", 2, 2);
+    useCampusTexture(trim, "stone", 2, 2);
+    useCampusTexture(glass, "glass", 2, 2);
     const lightWall = new THREE.MeshStandardMaterial({ color: 0xc4cbd0, roughness: 0.9 });
     const trunk = new THREE.MeshStandardMaterial({ color: 0x6c4c32, roughness: 1 });
     const leaves = new THREE.MeshStandardMaterial({ color: 0x39764b, roughness: 1 });
@@ -735,7 +757,8 @@ export function DroneRunView() {
     ];
 
     // Campus circulation: asphalt service roads, kerbs, parking bays and crossings.
-    const asphalt = new THREE.MeshStandardMaterial({ color: 0x343b42, roughness: 1 });
+    const asphalt = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+    useCampusTexture(asphalt, "asphalt", 2, 18);
     const roadLine = new THREE.MeshStandardMaterial({ color: 0xe7e3d5, roughness: 1 });
     const yellowLine = new THREE.MeshStandardMaterial({ color: 0xd7b84c, roughness: 1 });
     const road = new THREE.Mesh(new THREE.PlaneGeometry(13, 190), asphalt);
@@ -768,7 +791,8 @@ export function DroneRunView() {
       marking.position.set(cx, -0.015, cz); scene.add(marking);
     }
     // Pedestrian paths connect the main blocks without cutting through the square.
-    const footpathMat = new THREE.MeshStandardMaterial({ color: 0xb6b4a9, roughness: 1 });
+    const footpathMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+    useCampusTexture(footpathMat, "paver", 1, 8);
     for (const [px, pz, w, d] of [[-62, 25, 4, 34], [49, 25, 4, 34], [48, 59, 4, 24], [-64, 49, 4, 28], [12, 66, 4, 24], [-5, -65, 4, 42]] as const) {
       const walk = new THREE.Mesh(new THREE.PlaneGeometry(w, d), footpathMat);
       walk.rotation.x = -Math.PI / 2; walk.position.set(px, -0.045, pz); scene.add(walk);
