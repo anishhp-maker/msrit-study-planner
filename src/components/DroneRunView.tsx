@@ -349,92 +349,92 @@ function applyPbrSurfacePass(scene: THREE.Scene) {
  * particles. The existing distance fog continues to handle far-field haze.
  */
 function createVolumetricFogBanks(scene: THREE.Scene) {
-  // A world-space point cloud of soft billboards: no enclosing sphere meshes,
-  // no hard circular outlines, and no particles parented to the drone.
-  const count = 1150;
-  const positions = new Float32Array(count * 3);
-  const sizes = new Float32Array(count);
-  const phases = new Float32Array(count);
-  const opacities = new Float32Array(count);
-  let seed = 0x4f1bbcdc;
+  // Large, irregular, camera-facing haze sheets with a shared soft cloud
+  // texture. These overlap into mist; they are not point sprites or spheres.
+  const size = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return { update: (_time: number) => {}, dispose: () => {} };
+
+  const pixels = ctx.createImageData(size, size);
+  let seed = 0x2f6e2b1;
   const random = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
+  const field = new Float32Array(size * size);
+  for (let i = 0; i < field.length; i++) field[i] = random();
+  const smoothNoise = (x: number, y: number, step: number) => {
+    const x0 = Math.floor(x / step) * step;
+    const y0 = Math.floor(y / step) * step;
+    const fx = (x - x0) / step, fy = (y - y0) / step;
+    const at = (xx: number, yy: number) => field[(Math.min(size - 1, yy) * size) + Math.min(size - 1, xx)];
+    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+    const x1 = Math.min(size - 1, x0 + step), y1 = Math.min(size - 1, y0 + step);
+    return (at(x0,y0)*(1-sx)+at(x1,y0)*sx)*(1-sy)+(at(x0,y1)*(1-sx)+at(x1,y1)*sx)*sy;
+  };
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const nx = (x / (size - 1) - 0.5) * 2;
+    const ny = (y / (size - 1) - 0.5) * 2;
+    const radial = Math.max(0, 1 - nx*nx*0.72 - ny*ny*0.92);
+    const cloud = smoothNoise(x,y,32)*0.48 + smoothNoise(x,y,13)*0.34 + smoothNoise(x,y,5)*0.18;
+    const wispy = THREE.MathUtils.clamp((cloud - 0.28) * 2.1, 0, 1);
+    const alpha = Math.round(150 * Math.pow(radial, 1.55) * wispy);
+    const p = (y * size + x) * 4;
+    pixels.data[p] = 235; pixels.data[p+1] = 240; pixels.data[p+2] = 239; pixels.data[p+3] = alpha;
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.magFilter = THREE.LinearFilter;
+  texture.generateMipmaps = true;
+
+  let state = 0x73ac19;
+  const rand = () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 4294967296; };
+  const sprites: THREE.Sprite[] = [];
+  const velocities: THREE.Vector2[] = [];
+  const count = 42;
   for (let i = 0; i < count; i++) {
-    positions[i * 3] = (random() - 0.5) * 190;
-    positions[i * 3 + 1] = 2.2 + random() * 8.5;
-    positions[i * 3 + 2] = (random() - 0.38) * 205;
-    sizes[i] = 2.8 + random() * 5.2;
-    phases[i] = random() * Math.PI * 2;
-    opacities[i] = 0.10 + random() * 0.12;
+    const material = new THREE.SpriteMaterial({
+      map: texture,
+      color: 0xe5ebea,
+      transparent: true,
+      opacity: 0.24 + rand() * 0.13,
+      depthWrite: false,
+      depthTest: true,
+      blending: THREE.NormalBlending,
+      toneMapped: true,
+    });
+    const sprite = new THREE.Sprite(material);
+    const sx = 19 + rand() * 22;
+    const sy = 8 + rand() * 10;
+    sprite.scale.set(sx, sy, 1);
+    sprite.position.set((rand()-0.5)*176, 3.0+rand()*10.5, (rand()-0.38)*190);
+    sprite.renderOrder = 2;
+    sprite.name = "soft-world-space-fog-wisp";
+    scene.add(sprite);
+    sprites.push(sprite);
+    velocities.push(new THREE.Vector2((rand()-0.5)*0.42, (rand()-0.5)*0.30));
   }
 
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  geometry.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
-  geometry.setAttribute("aPhase", new THREE.BufferAttribute(phases, 1));
-  geometry.setAttribute("aOpacity", new THREE.BufferAttribute(opacities, 1));
-  geometry.computeBoundingSphere();
-
-  const material = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(0xe4e9e8) } },
-    vertexShader: `
-      attribute float aSize;
-      attribute float aPhase;
-      attribute float aOpacity;
-      uniform float uTime;
-      varying float vOpacity;
-      varying float vPhase;
-      void main() {
-        vec3 p = position;
-        p.x += sin(uTime * 0.12 + aPhase) * 1.8 + uTime * 0.10;
-        p.z += cos(uTime * 0.09 + aPhase * 1.7) * 1.4 - uTime * 0.07;
-        p.y += sin(uTime * 0.16 + aPhase) * 0.32;
-        vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * mvPosition;
-        gl_PointSize = clamp(aSize * (185.0 / max(2.0, -mvPosition.z)), 2.0, 54.0);
-        vOpacity = aOpacity;
-        vPhase = aPhase;
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 uColor;
-      uniform float uTime;
-      varying float vOpacity;
-      varying float vPhase;
-      float hash(vec2 p) {
-        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-      }
-      void main() {
-        vec2 p = gl_PointCoord - 0.5;
-        float r = length(p) * 2.0;
-        if (r > 1.0) discard;
-        float grain = hash(floor(gl_PointCoord * 13.0 + vPhase));
-        float wisps = 0.78 + 0.22 * sin(vPhase + uTime * 0.22 + gl_PointCoord.y * 8.0);
-        float softDisc = exp(-r * r * 4.2) * smoothstep(1.0, 0.12, r);
-        float alpha = softDisc * vOpacity * wisps * (0.78 + grain * 0.22);
-        if (alpha < 0.006) discard;
-        gl_FragColor = vec4(uColor, alpha);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-      }
-    `,
-    transparent: true,
-    depthWrite: false,
-    depthTest: true,
-    blending: THREE.NormalBlending,
-    toneMapped: true,
-  });
-  const haze = new THREE.Points(geometry, material);
-  haze.name = "campus-atmospheric-particle-haze";
-  haze.frustumCulled = false;
-  haze.renderOrder = 2;
-  scene.add(haze);
-
   return {
-    update: (time: number) => { material.uniforms.uTime.value = time; },
-    dispose: () => { geometry.dispose(); material.dispose(); },
+    update: (time: number) => {
+      sprites.forEach((sprite, i) => {
+        const v = velocities[i];
+        sprite.position.x += v.x * 0.016;
+        sprite.position.z += v.y * 0.016;
+        sprite.position.y += Math.sin(time * 0.18 + i * 1.7) * 0.0009;
+      });
+    },
+    dispose: () => {
+      sprites.forEach((sprite) => {
+        scene.remove(sprite);
+        sprite.material.dispose();
+      });
+      texture.dispose();
+    },
   };
 }
 function createScalePerson(scene: THREE.Scene, x: number, z: number) {
