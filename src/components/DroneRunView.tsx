@@ -500,6 +500,7 @@ function createApexQuadrangle(scene: THREE.Scene, x: number, z: number) {
   scene.add(crossWalk);
 
   // Low boundary kerbs and landscaped edges; keep the central flight corridor clear.
+  const perimeterTrees: Array<{ x: number; z: number; scale: number }> = [];
   for (const side of [-1, 1]) {
     const bx = x + side * 38;
     const border = new THREE.Mesh(new THREE.BoxGeometry(6.0, 0.42, 68), kerb);
@@ -508,10 +509,14 @@ function createApexQuadrangle(scene: THREE.Scene, x: number, z: number) {
     const bed = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.18, 66), soil);
     bed.position.set(bx, 0.48, z + 1);
     scene.add(bed);
-    for (let j = 0; j < 4; j++) {
-      createTree(scene, bx, z - 24 + j * 16, 0.7, new THREE.MeshStandardMaterial({ color: 0x6c4c32 }), new THREE.MeshStandardMaterial({ color: 0x39764b }));
-    }
+    for (let j = 0; j < 4; j++) perimeterTrees.push({ x: bx, z: z - 24 + j * 16, scale: 0.7 });
   }
+  createInstancedTrees(
+    scene,
+    perimeterTrees,
+    new THREE.MeshStandardMaterial({ color: 0x6c4c32, roughness: 1 }),
+    new THREE.MeshStandardMaterial({ color: 0x39764b, roughness: 1 }),
+  );
 
   // Simple campus benches and slim bollard lights around the perimeter.
   for (let i = 0; i < 4; i++) {
