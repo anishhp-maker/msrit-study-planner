@@ -305,7 +305,13 @@ function applyPbrSurfacePass(scene: THREE.Scene) {
   const maps = createPbrMicroMaps();
   scene.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
-    object.castShadow = true;
+    // Only substantial solid geometry casts shadows. The previous blanket
+    // setting made every window, trim piece and tiny detail a shadow caster,
+    // creating an expensive shadow pass that can stall mobile/software GPUs.
+    const isInstanced = object instanceof THREE.InstancedMesh;
+    if (!object.geometry.boundingSphere) object.geometry.computeBoundingSphere();
+    const geometryRadius = object.geometry.boundingSphere?.radius ?? 0;
+    object.castShadow = isInstanced || (object.geometry.type !== "PlaneGeometry" && geometryRadius >= 2.5);
     object.receiveShadow = true;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     materials.forEach((material) => {
@@ -1004,7 +1010,7 @@ export function DroneRunView() {
     const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 280);
     camera.position.set(-4, 15, 66);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "low-power" });
+    const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "high-performance" });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -1064,7 +1070,7 @@ export function DroneRunView() {
     sun.castShadow = true;
     // Higher-resolution shadow atlas and a tighter fit reduce stair-stepping
     // on roofs, tree canopies and the quadrangle at mobile viewing distances.
-    sun.shadow.mapSize.set(3072, 3072);
+    sun.shadow.mapSize.set(1536, 1536);
     sun.shadow.camera.left = -96;
     sun.shadow.camera.right = 96;
     sun.shadow.camera.top = 96;
