@@ -858,21 +858,74 @@ export function DroneRunView() {
     const sun = new THREE.DirectionalLight(0xffedcf, 2.8);
     sun.position.set(-45, 80, 35);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1536, 1536);
-    // A tighter shadow camera spends more texels on the playable campus.
-    sun.shadow.camera.left = -105;
-    sun.shadow.camera.right = 105;
-    sun.shadow.camera.top = 105;
-    sun.shadow.camera.bottom = -105;
+    // Higher-resolution shadow atlas and a tighter fit reduce stair-stepping
+    // on roofs, tree canopies and the quadrangle at mobile viewing distances.
+    sun.shadow.mapSize.set(3072, 3072);
+    sun.shadow.camera.left = -96;
+    sun.shadow.camera.right = 96;
+    sun.shadow.camera.top = 96;
+    sun.shadow.camera.bottom = -96;
     sun.shadow.camera.near = 1;
     sun.shadow.camera.far = 190;
     // PCFSoftShadowMap plus a modest radius gives soft penumbrae without
     // washing out contact shadows on the phone-sized render target.
-    sun.shadow.radius = 4;
-    sun.shadow.bias = -0.00022;
-    sun.shadow.normalBias = 0.035;
+    sun.shadow.radius = 2.2;
+    sun.shadow.bias = -0.00012;
+    sun.shadow.normalBias = 0.022;
     sun.shadow.camera.updateProjectionMatrix();
     scene.add(sun);
+
+    // Stylized volumetric sun shafts: translucent tapered light volumes sit
+    // in world space along the sunlight direction (not attached to the drone).
+    // A radial shader gives each shaft a soft centre and feathered edges.
+    const shaftGroup = new THREE.Group();
+    const shaftMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        shaftColor: { value: new THREE.Color(0xffe6b5) },
+        shaftOpacity: { value: 0.085 },
+      },
+      vertexShader: `
+        varying vec3 vLocal;
+        void main() {
+          vLocal = position;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 shaftColor;
+        uniform float shaftOpacity;
+        varying vec3 vLocal;
+        void main() {
+          float along = clamp((45.0 - vLocal.y) / 90.0, 0.0, 1.0);
+          float radiusAtHeight = 15.0 * along;
+          float radial = length(vLocal.xz) / max(radiusAtHeight, 0.001);
+          float core = 1.0 - smoothstep(0.12, 1.0, radial);
+          float endFade = smoothstep(0.0, 0.12, along) * (1.0 - smoothstep(0.82, 1.0, along));
+          float alpha = core * endFade * shaftOpacity;
+          if (alpha < 0.002) discard;
+          gl_FragColor = vec4(shaftColor, alpha);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    });
+    const shaftDirection = sun.position.clone().negate().normalize();
+    const shaftOffsets = [[-12, 0, -8], [9, 0, 5], [24, 0, -16]] as const;
+    shaftOffsets.forEach(([x, y, z], index) => {
+      const shaft = new THREE.Mesh(
+        new THREE.ConeGeometry(index === 0 ? 15 : 11, 90, 32, 1, true),
+        shaftMaterial,
+      );
+      shaft.position.set(x, 30 + y, z);
+      shaft.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), shaftDirection);
+      shaft.renderOrder = 2;
+      shaftGroup.add(shaft);
+    });
+    scene.add(shaftGroup);
 
     const groundMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
     useCampusTexture(groundMat, "grass", 7, 7);
@@ -1204,6 +1257,10 @@ export function DroneRunView() {
           });
         }
       });
+      shaftGroup.traverse((object) => {
+        if (object instanceof THREE.Mesh) object.geometry.dispose();
+      });
+      shaftMaterial.dispose();
       hdriEnvironment?.dispose();
       hdriBackground?.dispose();
       fallbackEnvironment.dispose();
