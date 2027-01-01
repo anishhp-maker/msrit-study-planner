@@ -6,7 +6,6 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { AfterimagePass } from "three/addons/postprocessing/AfterimagePass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { Camera, RotateCcw, Play, Pause, Timer, Gauge } from "lucide-react";
@@ -1232,9 +1231,40 @@ export function DroneRunView() {
     // cinematic colour correction, then the final tone/output transform.
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
-    const motionBlurPass = new AfterimagePass();
-    motionBlurPass.uniforms["damp"].value = 0.52;
-    composer.addPass(motionBlurPass);
+    // Speed streaks are a HUD-like optical cue, not temporal screen blur:
+    // they appear only at the viewport edges and scale with actual flight speed.
+    const speedStreakPass = new ShaderPass({
+      uniforms: {
+        tDiffuse: { value: null },
+        speed: { value: 0 },
+        time: { value: 0 },
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+      `,
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform float speed;
+        uniform float time;
+        varying vec2 vUv;
+        void main() {
+          vec4 base = texture2D(tDiffuse, vUv);
+          vec2 p = (vUv - 0.5) * vec2(1.0, 0.88);
+          float radius = length(p);
+          float angle = atan(p.y, p.x);
+          float edge = smoothstep(0.34, 0.78, radius);
+          float angular = abs(sin(angle * 43.0 + sin(angle * 11.0) * 1.8));
+          float streaks = smoothstep(0.94, 0.995, angular);
+          float radialFade = smoothstep(0.42, 0.9, radius);
+          float pulse = 0.88 + 0.12 * sin(time * 8.0 + angle * 5.0);
+          float amount = streaks * edge * radialFade * speed * 0.105 * pulse;
+          vec3 streakColour = mix(vec3(0.62, 0.82, 0.96), vec3(0.94, 0.97, 1.0), radialFade);
+          gl_FragColor = vec4(mix(base.rgb, streakColour, amount), base.a);
+        }
+      `,
+    });
+    composer.addPass(speedStreakPass);
     const colourGradePass = new ShaderPass({
       uniforms: { tDiffuse: { value: null }, contrast: { value: 1.055 }, saturation: { value: 1.075 }, warmth: { value: 0.018 }, vignette: { value: 0.16 } },
       vertexShader: `
@@ -1635,8 +1665,8 @@ export function DroneRunView() {
       shaftMeshes.forEach((shaft) => shaft.quaternion.copy(camera.quaternion));
       volumetricFog.update(now * 0.001);
       atmosphere.position.copy(camera.position);
-      const blurStrength = THREE.MathUtils.clamp(0.52 + state.velocity.length() * 0.0012, 0.52, 0.68);
-      motionBlurPass.uniforms["damp"].value = blurStrength;
+      speedStreakPass.uniforms["speed"].value = THREE.MathUtils.clamp(state.velocity.length() / 22, 0, 1);
+      speedStreakPass.uniforms["time"].value = now * 0.001;
 
       // Blend in real distance fog as the drone climbs. The fog is part of
       // the scene, not attached to the drone, and softly veils distant campus
