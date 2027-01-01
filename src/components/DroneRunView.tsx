@@ -1398,12 +1398,15 @@ export function DroneRunView() {
     // Temporary unlit reference marker: isolates camera/compositing from PBR
     // materials while diagnosing the blank viewport. Remove after verification.
     const renderProbe = new THREE.Mesh(
-      new THREE.SphereGeometry(1.8, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0xff00ff, toneMapped: false }),
+      new THREE.SphereGeometry(0.7, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xff00ff, toneMapped: false, depthTest: false, depthWrite: false }),
     );
-    renderProbe.position.set(-20, 12, 49);
-    renderProbe.renderOrder = 20;
-    scene.add(renderProbe);
+    renderProbe.renderOrder = 999;
+    // Parent the marker to the camera so buildings, fog and camera framing
+    // cannot hide it. A visible marker proves the final canvas/compositing path.
+    camera.add(renderProbe);
+    renderProbe.position.set(0, 0, -4);
+    scene.add(camera);
 
     const drone = createDrone(scene);
     const checkpointMeshes = COURSE.map((item, index) => createCheckpoint(scene, item.position, index === 0 ? 0x36c7ff : 0xffc45c));
@@ -1472,6 +1475,7 @@ export function DroneRunView() {
     const animate = (now: number) => {
       if (disposed) return;
       frame = requestAnimationFrame(animate);
+      try {
       const dt = Math.min((now - previous) / 1000, 0.035);
       previous = now;
 
@@ -1601,6 +1605,19 @@ export function DroneRunView() {
         setRenderDebug(
           `Canvas ${canvas.width}×${canvas.height} · draws ${renderer.info.render.calls} · tris ${renderer.info.render.triangles} · GL ${glError === gl.NO_ERROR ? "OK" : "0x" + glError.toString(16)}`,
         );
+      }
+      } catch (error) {
+        // Keep the React app alive and surface the exact animation-frame
+        // exception instead of letting one bad frame take down Drone Run.
+        runningRef.current = false;
+        setRunning(false);
+        const detail = error instanceof Error
+          ? (error.stack || error.message)
+          : String(error);
+        setMessage("3D frame halted: " + detail.slice(0, 170));
+        setRenderDebug(detail.slice(0, 420));
+        cancelAnimationFrame(frame);
+        frame = 0;
       }
     };
 
