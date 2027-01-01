@@ -1099,6 +1099,20 @@ export function DroneRunView() {
     let hudAt = 0;
     let timer = 0;
 
+    // Surface browser-side failures in the game HUD so rendering problems can
+    // be diagnosed on devices where the developer console is unavailable.
+    const reportRuntimeError = (event: ErrorEvent) => {
+      const detail = event.message || event.error?.message || "Unknown browser error";
+      setMessage("3D runtime error: " + detail.slice(0, 150));
+    };
+    const reportUnhandledRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason;
+      const detail = reason instanceof Error ? reason.message : String(reason);
+      setMessage("3D async error: " + detail.slice(0, 150));
+    };
+    window.addEventListener("error", reportRuntimeError);
+    window.addEventListener("unhandledrejection", reportUnhandledRejection);
+
     const scene = new THREE.Scene();
     // The outdoor HDRI becomes the visible sky once loaded. Keep a matching
     // daylight-blue fallback so the scene never flashes black while it loads.
@@ -1577,6 +1591,8 @@ export function DroneRunView() {
       disposed = true;
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
+      window.removeEventListener("error", reportRuntimeError);
+      window.removeEventListener("unhandledrejection", reportUnhandledRejection);
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
       window.removeEventListener("blur", clearKeys);
