@@ -792,8 +792,10 @@ export function DroneRunView() {
     let timer = 0;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x9ec7e2);
-    scene.fog = new THREE.Fog(0x9ec7e2, 105, 210);
+    // The outdoor HDRI becomes the visible sky once loaded. Keep a matching
+    // daylight-blue fallback so the scene never flashes black while it loads.
+    scene.background = new THREE.Color(0xb6cbd8);
+    scene.fog = new THREE.Fog(0xb6cbd8, 135, 255);
 
     const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 280);
     camera.position.set(-4, 15, 66);
@@ -803,21 +805,22 @@ export function DroneRunView() {
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
+    renderer.toneMappingExposure = 1.12;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    // Start with a lightweight procedural environment so the scene is lit
-    // immediately, then replace it with a real outdoor HDRI when it loads.
+    // Use the outdoor HDRI for both visible sky and physically based
+    // reflections. A procedural environment remains as an instant fallback.
     const pmrem = new THREE.PMREMGenerator(renderer);
     pmrem.compileEquirectangularShader();
     const roomEnvironment = new RoomEnvironment();
     const fallbackEnvironment = pmrem.fromScene(roomEnvironment, 0.04);
     scene.environment = fallbackEnvironment.texture;
-    scene.environmentIntensity = 0.82;
+    scene.environmentIntensity = 0.9;
     roomEnvironment.dispose();
 
     let hdriEnvironment: THREE.WebGLRenderTarget | null = null;
+    let hdriBackground: THREE.DataTexture | null = null;
     const hdriLoader = new RGBELoader();
     hdriLoader.setDataType(THREE.HalfFloatType);
     hdriLoader.load(
@@ -829,9 +832,13 @@ export function DroneRunView() {
         }
         hdrTexture.mapping = THREE.EquirectangularReflectionMapping;
         hdriEnvironment = pmrem.fromEquirectangular(hdrTexture);
-        hdrTexture.dispose();
+        // Keep the original equirectangular texture alive for the visible sky;
+        // PMREM is the optimized version used for material reflections.
+        hdriBackground = hdrTexture;
+        scene.background = hdrTexture;
+        scene.backgroundIntensity = 0.82;
         scene.environment = hdriEnvironment.texture;
-        scene.environmentIntensity = 0.72;
+        scene.environmentIntensity = 1.18;
         fallbackEnvironment.dispose();
       },
       undefined,
@@ -845,8 +852,10 @@ export function DroneRunView() {
     renderer.domElement.style.touchAction = "none";
     container.appendChild(renderer.domElement);
 
-    scene.add(new THREE.HemisphereLight(0xe4f4ff, 0x59694c, 2.0));
-    const sun = new THREE.DirectionalLight(0xfff0d8, 2.2);
+    scene.add(new THREE.HemisphereLight(0xe4f4ff, 0x59694c, 1.35));
+    // A stronger, warm directional key light makes the campus geometry and
+    // soft cast shadows read clearly against the HDRI's ambient illumination.
+    const sun = new THREE.DirectionalLight(0xffedcf, 2.8);
     sun.position.set(-45, 80, 35);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1536, 1536);
@@ -885,7 +894,7 @@ export function DroneRunView() {
 
     const wall = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 });
     const trim = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 });
-    const glass = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.28, metalness: 0.32 });
+    const glass = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2, metalness: 0.42 });
     useCampusTexture(wall, "plaster", 2, 2);
     useCampusTexture(trim, "stone", 2, 2);
     useCampusTexture(glass, "glass", 2, 2);
@@ -1182,6 +1191,7 @@ export function DroneRunView() {
         }
       });
       hdriEnvironment?.dispose();
+      hdriBackground?.dispose();
       fallbackEnvironment.dispose();
       pmrem.dispose();
       renderer.dispose();
