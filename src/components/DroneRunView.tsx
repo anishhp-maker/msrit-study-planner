@@ -1072,6 +1072,7 @@ export function DroneRunView() {
   const [speed, setSpeed] = useState(0);
   const [best, setBest] = useState<number | null>(null);
   const [message, setMessage] = useState("Tap Start Flight to begin.");
+  const [renderDebug, setRenderDebug] = useState("");
   const [finished, setFinished] = useState(false);
   const runningRef = useRef(false);
   const cameraModeRef = useRef<"chase" | "wide">("chase");
@@ -1097,6 +1098,7 @@ export function DroneRunView() {
     let frame = 0;
     let previous = performance.now();
     let hudAt = 0;
+    let debugAt = 0;
     let timer = 0;
 
     // Surface browser-side failures in the game HUD so rendering problems can
@@ -1581,6 +1583,15 @@ export function DroneRunView() {
         }
       }
       renderer.render(scene, camera);
+      if (now - debugAt > 1000) {
+        debugAt = now;
+        const gl = renderer.getContext();
+        const glError = gl.getError();
+        const canvas = renderer.domElement;
+        setRenderDebug(
+          `Canvas ${canvas.width}×${canvas.height} · draws ${renderer.info.render.calls} · tris ${renderer.info.render.triangles} · GL ${glError === gl.NO_ERROR ? "OK" : "0x" + glError.toString(16)}`,
+        );
+      }
     };
 
     resize();
@@ -1682,6 +1693,7 @@ export function DroneRunView() {
             <button type="button" onClick={() => { const next = !touchLookRef.current; touchLookRef.current = next; setTouchLook(next); cameraOrbit.current = { pitch: 0.22 }; }} className={"rounded-xl border px-3 py-2 text-[11px] font-semibold text-white backdrop-blur-md " + (touchLook ? "border-sky-300 bg-sky-600/80" : "border-white/20 bg-slate-950/65")}>{touchLook ? "Touch camera: ON" : "Touch camera: OFF"}</button>
           </div>
           <div className="pointer-events-none absolute left-3 top-[86px] rounded-lg bg-slate-950/55 px-2.5 py-1.5 text-[10px] text-white/85 backdrop-blur">{message}</div>
+          {renderDebug && <div className="pointer-events-none absolute left-3 top-[118px] rounded bg-slate-950/55 px-2 py-1 text-[9px] font-mono text-white/70">{renderDebug}</div>}
 
           <div className="absolute inset-x-0 bottom-3 flex items-end justify-between gap-1 px-2 sm:px-5">
             <StickControl label="Pitch and roll joystick" side="Pitch · Roll" value={right} onChange={setRightControl} accent="linear-gradient(145deg,#6fe2b0,#15835d)" />
