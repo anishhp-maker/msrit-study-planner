@@ -344,17 +344,69 @@ function makeApexStyleBlock(scene: THREE.Scene, x: number, z: number, wall: THRE
 }
 
 
-function createTree(scene: THREE.Scene, x: number, z: number, scale: number, trunk: THREE.Material, leaves: THREE.Material) {
-  const group = new THREE.Group();
-  group.position.set(x, 0, z);
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.15 * scale, 0.25 * scale, 2.25 * scale, 7), trunk);
-  stem.position.y = 1.12 * scale; stem.castShadow = true; group.add(stem);
-  const crownGeo = new THREE.IcosahedronGeometry(0.82 * scale, 1);
-  const clusters = [[0,2.55,0,1],[-0.52,2.35,0.12,0.76],[0.5,2.42,-0.08,0.82],[-0.18,3.08,-0.18,0.72],[0.22,2.9,0.42,0.7],[0.08,2.18,-0.48,0.68]];
-  clusters.forEach(([ox,oy,oz,size],i) => { const crown = new THREE.Mesh(crownGeo, leaves); crown.position.set(ox*scale,oy*scale,oz*scale); crown.scale.setScalar(size); crown.rotation.set(i*0.21,i*0.73,i*0.13); crown.castShadow=true; group.add(crown); });
-  const shrubGeo = new THREE.SphereGeometry(0.32*scale,7,5);
-  for(let i=0;i<3;i++){const shrub=new THREE.Mesh(shrubGeo,leaves);const a=i*Math.PI*2/3;shrub.position.set(Math.cos(a)*0.72*scale,0.28*scale,Math.sin(a)*0.72*scale);shrub.scale.y=0.72;group.add(shrub);}
-  scene.add(group);
+function createInstancedTrees(
+  scene: THREE.Scene,
+  trees: Array<{ x: number; z: number; scale: number }>,
+  trunk: THREE.Material,
+  leaves: THREE.Material,
+) {
+  // Batch the campus vegetation into three GPU instanced draws instead of
+  // creating a separate mesh for every trunk, crown cluster and shrub.
+  const trunkGeo = new THREE.CylinderGeometry(0.15, 0.25, 2.25, 7);
+  const crownGeo = new THREE.IcosahedronGeometry(0.82, 1);
+  const shrubGeo = new THREE.SphereGeometry(0.32, 7, 5);
+  const trunks = new THREE.InstancedMesh(trunkGeo, trunk, trees.length);
+  const crowns = new THREE.InstancedMesh(crownGeo, leaves, trees.length * 6);
+  const shrubs = new THREE.InstancedMesh(shrubGeo, leaves, trees.length * 3);
+  const dummy = new THREE.Object3D();
+  let trunkIndex = 0;
+  let crownIndex = 0;
+  let shrubIndex = 0;
+  const clusters = [
+    [0, 2.55, 0, 1], [-0.52, 2.35, 0.12, 0.76],
+    [0.5, 2.42, -0.08, 0.82], [-0.18, 3.08, -0.18, 0.72],
+    [0.22, 2.9, 0.42, 0.7], [0.08, 2.18, -0.48, 0.68],
+  ];
+  trees.forEach(({ x, z, scale }) => {
+    dummy.position.set(x, 1.12 * scale, z);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(scale);
+    dummy.updateMatrix();
+    trunks.setMatrixAt(trunkIndex++, dummy.matrix);
+
+    clusters.forEach(([ox, oy, oz, size], i) => {
+      dummy.position.set(x + ox * scale, oy * scale, z + oz * scale);
+      dummy.rotation.set(i * 0.21, i * 0.73, i * 0.13);
+      dummy.scale.setScalar(scale * size);
+      dummy.updateMatrix();
+      crowns.setMatrixAt(crownIndex++, dummy.matrix);
+    });
+
+    for (let i = 0; i < 3; i++) {
+      const angle = i * Math.PI * 2 / 3;
+      dummy.position.set(
+        x + Math.cos(angle) * 0.72 * scale,
+        0.28 * scale,
+        z + Math.sin(angle) * 0.72 * scale,
+      );
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(scale, scale * 0.72, scale);
+      dummy.updateMatrix();
+      shrubs.setMatrixAt(shrubIndex++, dummy.matrix);
+    }
+  });
+  trunks.castShadow = true;
+  crowns.castShadow = true;
+  shrubs.castShadow = false;
+  trunks.receiveShadow = true;
+  crowns.receiveShadow = true;
+  trunks.instanceMatrix.needsUpdate = true;
+  crowns.instanceMatrix.needsUpdate = true;
+  shrubs.instanceMatrix.needsUpdate = true;
+  trunks.computeBoundingSphere();
+  crowns.computeBoundingSphere();
+  shrubs.computeBoundingSphere();
+  scene.add(trunks, crowns, shrubs);
 }
 
 
@@ -1043,12 +1095,14 @@ export function DroneRunView() {
       walk.rotation.x = -Math.PI / 2; walk.position.set(px, -0.045, pz); scene.add(walk);
     }
 
+    const treePositions: Array<{ x: number; z: number; scale: number }> = [];
     for (let i = 0; i < 30; i += 1) {
       const x = Math.sin(i * 2.13) * 76;
       const z = Math.cos(i * 1.71) * 76;
       if (Math.abs(x) < 31 && Math.abs(z) < 45) continue;
-      createTree(scene, x, z, 0.75 + (i % 4) * 0.13, trunk, leaves);
+      treePositions.push({ x, z, scale: 0.75 + (i % 4) * 0.13 });
     }
+    createInstancedTrees(scene, treePositions, trunk, leaves);
 
     // Run once after campus construction so all existing and future façade
     // materials share the same physically based lighting response.
