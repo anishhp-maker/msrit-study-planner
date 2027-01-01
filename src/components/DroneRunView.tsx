@@ -128,7 +128,93 @@ function campusTexture(kind: string, rx: number, ry: number) {
   if (kind === "grass") { ctx.strokeStyle="rgba(170,190,120,.25)"; for(let i=0;i<300;i++){const x=rnd()*256,y=rnd()*256;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+2,y-5);ctx.stroke();} }
   const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(rx,ry); map.anisotropy=4; return map;
 }
-function useCampusTexture(mat: THREE.MeshStandardMaterial, kind: string, rx: number, ry: number) { const map = campusTexture(kind,rx,ry); if(map){mat.map=map;mat.color.set(0xffffff);mat.needsUpdate=true;} }
+function useCampusTexture(mat: THREE.MeshStandardMaterial, kind: string, rx: number, ry: number) {
+  const map = campusTexture(kind, rx, ry);
+  mat.name = kind;
+  if (map) { mat.map = map; mat.color.set(0xffffff); mat.needsUpdate = true; }
+}
+
+/**
+ * Replace the colour-only procedural placeholders with real photographic
+ * PBR maps from Poly Haven (CC0). Keep the lightweight canvas maps as a
+ * fallback while the image files load or if a CDN request fails.
+ */
+function loadPhotographicCampusMaps(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
+  const loader = new THREE.TextureLoader();
+  const maxAnisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const assets = {
+    plaster: {
+      base: "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_001/concrete_wall_001_diff_1k.jpg",
+      normal: "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_001/concrete_wall_001_nor_gl_1k.jpg",
+      rough: "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_001/concrete_wall_001_rough_1k.jpg",
+    },
+    stone: {
+      base: "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_008/concrete_wall_008_diff_1k.jpg",
+      normal: "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_008/concrete_wall_008_nor_gl_1k.jpg",
+      rough: "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_008/concrete_wall_008_rough_1k.jpg",
+    },
+    asphalt: {
+      base: "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clean_asphalt/clean_asphalt_diff_1k.jpg",
+      normal: "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clean_asphalt/clean_asphalt_nor_gl_1k.jpg",
+      rough: "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clean_asphalt/clean_asphalt_rough_1k.jpg",
+    },
+    paver: {
+      base: "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement/concrete_pavement_diff_1k.jpg",
+      normal: "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement/concrete_pavement_nor_gl_1k.jpg",
+      rough: "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_pavement/concrete_pavement_rough_1k.jpg",
+    },
+  } as const;
+
+  const materials = new Map<string, THREE.MeshStandardMaterial[]>();
+  scene.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const list = Array.isArray(object.material) ? object.material : [object.material];
+    for (const material of list) {
+      if (!(material instanceof THREE.MeshStandardMaterial)) continue;
+      if (!assets[material.name as keyof typeof assets]) continue;
+      const group = materials.get(material.name) ?? [];
+      if (!group.includes(material)) group.push(material);
+      materials.set(material.name, group);
+    }
+  });
+
+  for (const [kind, urls] of Object.entries(assets)) {
+    const targets = materials.get(kind) ?? [];
+    if (!targets.length) continue;
+    const loadMap = (url: string, color: boolean, apply: (map: THREE.Texture) => void) => {
+      loader.load(url, (texture) => {
+        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+        texture.anisotropy = maxAnisotropy;
+        texture.generateMipmaps = true;
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        texture.magFilter = THREE.LinearFilter;
+        texture.colorSpace = color ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+        texture.needsUpdate = true;
+        apply(texture);
+      });
+    };
+    loadMap(urls.base, true, (map) => targets.forEach((mat) => {
+      const repeat = mat.map?.repeat.clone() ?? new THREE.Vector2(2, 2);
+      map.repeat.copy(repeat);
+      mat.map = map;
+      mat.color.set(0xffffff);
+      mat.needsUpdate = true;
+    }));
+    loadMap(urls.normal, false, (map) => targets.forEach((mat) => {
+      const repeat = mat.normalMap?.repeat.clone() ?? mat.map?.repeat.clone() ?? new THREE.Vector2(2, 2);
+      map.repeat.copy(repeat);
+      mat.normalMap = map;
+      mat.normalScale.set(kind === "asphalt" ? 0.32 : 0.42, kind === "asphalt" ? 0.32 : 0.42);
+      mat.needsUpdate = true;
+    }));
+    loadMap(urls.rough, false, (map) => targets.forEach((mat) => {
+      const repeat = mat.roughnessMap?.repeat.clone() ?? mat.map?.repeat.clone() ?? new THREE.Vector2(2, 2);
+      map.repeat.copy(repeat);
+      mat.roughnessMap = map;
+      mat.needsUpdate = true;
+    }));
+  }
+}
 
 
 /**
@@ -1169,6 +1255,10 @@ export function DroneRunView() {
       treePositions.push({ x, z, scale: 0.75 + (i % 4) * 0.13 });
     }
     createInstancedTrees(scene, treePositions, trunk, leaves);
+
+    // Load real photographic albedo, normal and roughness maps for campus
+    // plaster, stone, asphalt and paving. Procedural maps remain instant fallbacks.
+    loadPhotographicCampusMaps(scene, renderer);
 
     // Run once after campus construction so all existing and future façade
     // materials share the same physically based lighting response.
