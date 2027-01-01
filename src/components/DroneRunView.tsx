@@ -1233,7 +1233,7 @@ export function DroneRunView() {
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
     const motionBlurPass = new AfterimagePass();
-    motionBlurPass.uniforms["damp"].value = 0.84;
+    motionBlurPass.uniforms["damp"].value = 0.52;
     composer.addPass(motionBlurPass);
     const colourGradePass = new ShaderPass({
       uniforms: { tDiffuse: { value: null }, contrast: { value: 1.055 }, saturation: { value: 1.075 }, warmth: { value: 0.018 }, vignette: { value: 0.16 } },
@@ -1635,7 +1635,7 @@ export function DroneRunView() {
       shaftMeshes.forEach((shaft) => shaft.quaternion.copy(camera.quaternion));
       volumetricFog.update(now * 0.001);
       atmosphere.position.copy(camera.position);
-      const blurStrength = THREE.MathUtils.clamp(0.84 + state.velocity.length() * 0.0018, 0.84, 0.9);
+      const blurStrength = THREE.MathUtils.clamp(0.52 + state.velocity.length() * 0.0012, 0.52, 0.68);
       motionBlurPass.uniforms["damp"].value = blurStrength;
 
       // Blend in real distance fog as the drone climbs. The fog is part of
