@@ -166,6 +166,10 @@ function applyPbrSurfacePass(scene: THREE.Scene) {
   const maps = createPbrMicroMaps();
   scene.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
+    // Enable both sides of shadowing across the campus, including meshes
+    // created by helper functions that do not set these flags themselves.
+    object.castShadow = true;
+    object.receiveShadow = true;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     materials.forEach((material) => {
       if (!(material instanceof THREE.MeshStandardMaterial)) return;
@@ -820,13 +824,20 @@ export function DroneRunView() {
     const sun = new THREE.DirectionalLight(0xfff0d8, 2.2);
     sun.position.set(-45, 80, 35);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
-    sun.shadow.camera.left = -125;
-    sun.shadow.camera.right = 125;
-    sun.shadow.camera.top = 125;
-    sun.shadow.camera.bottom = -125;
-    sun.shadow.bias = -0.00018;
-    sun.shadow.normalBias = 0.025;
+    sun.shadow.mapSize.set(1536, 1536);
+    // A tighter shadow camera spends more texels on the playable campus.
+    sun.shadow.camera.left = -105;
+    sun.shadow.camera.right = 105;
+    sun.shadow.camera.top = 105;
+    sun.shadow.camera.bottom = -105;
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 190;
+    // PCFSoftShadowMap plus a modest radius gives soft penumbrae without
+    // washing out contact shadows on the phone-sized render target.
+    sun.shadow.radius = 4;
+    sun.shadow.bias = -0.00022;
+    sun.shadow.normalBias = 0.035;
+    sun.shadow.camera.updateProjectionMatrix();
     scene.add(sun);
 
     const groundMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
