@@ -348,95 +348,6 @@ function applyPbrSurfacePass(scene: THREE.Scene) {
  * ellipsoids with animated 3D noise, not camera-facing sprites or drone-following
  * particles. The existing distance fog continues to handle far-field haze.
  */
-function createVolumetricFogBanks(scene: THREE.Scene) {
-  // Large, irregular, camera-facing haze sheets with a shared soft cloud
-  // texture. These overlap into mist; they are not point sprites or spheres.
-  const size = 128;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return { update: (_time: number) => {}, dispose: () => {} };
-
-  const pixels = ctx.createImageData(size, size);
-  let seed = 0x2f6e2b1;
-  const random = () => {
-    seed = (seed * 1664525 + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-  const field = new Float32Array(size * size);
-  for (let i = 0; i < field.length; i++) field[i] = random();
-  const smoothNoise = (x: number, y: number, step: number) => {
-    const x0 = Math.floor(x / step) * step;
-    const y0 = Math.floor(y / step) * step;
-    const fx = (x - x0) / step, fy = (y - y0) / step;
-    const at = (xx: number, yy: number) => field[(Math.min(size - 1, yy) * size) + Math.min(size - 1, xx)];
-    const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
-    const x1 = Math.min(size - 1, x0 + step), y1 = Math.min(size - 1, y0 + step);
-    return (at(x0,y0)*(1-sx)+at(x1,y0)*sx)*(1-sy)+(at(x0,y1)*(1-sx)+at(x1,y1)*sx)*sy;
-  };
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const nx = (x / (size - 1) - 0.5) * 2;
-    const ny = (y / (size - 1) - 0.5) * 2;
-    const radial = Math.max(0, 1 - nx*nx*0.72 - ny*ny*0.92);
-    const cloud = smoothNoise(x,y,32)*0.48 + smoothNoise(x,y,13)*0.34 + smoothNoise(x,y,5)*0.18;
-    const wispy = THREE.MathUtils.clamp((cloud - 0.28) * 2.1, 0, 1);
-    const alpha = Math.round(150 * Math.pow(radial, 1.55) * wispy);
-    const p = (y * size + x) * 4;
-    pixels.data[p] = 235; pixels.data[p+1] = 240; pixels.data[p+2] = 239; pixels.data[p+3] = alpha;
-  }
-  ctx.putImageData(pixels, 0, 0);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.generateMipmaps = true;
-
-  let state = 0x73ac19;
-  const rand = () => { state = (state * 1664525 + 1013904223) >>> 0; return state / 4294967296; };
-  const sprites: THREE.Sprite[] = [];
-  const velocities: THREE.Vector2[] = [];
-  const count = 42;
-  for (let i = 0; i < count; i++) {
-    const material = new THREE.SpriteMaterial({
-      map: texture,
-      color: 0xe5ebea,
-      transparent: true,
-      opacity: 0.24 + rand() * 0.13,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.NormalBlending,
-      toneMapped: true,
-    });
-    const sprite = new THREE.Sprite(material);
-    const sx = 19 + rand() * 22;
-    const sy = 8 + rand() * 10;
-    sprite.scale.set(sx, sy, 1);
-    sprite.position.set((rand()-0.5)*176, 3.0+rand()*10.5, (rand()-0.38)*190);
-    sprite.renderOrder = 2;
-    sprite.name = "soft-world-space-fog-wisp";
-    scene.add(sprite);
-    sprites.push(sprite);
-    velocities.push(new THREE.Vector2((rand()-0.5)*0.42, (rand()-0.5)*0.30));
-  }
-
-  return {
-    update: (time: number) => {
-      sprites.forEach((sprite, i) => {
-        const v = velocities[i];
-        sprite.position.x += v.x * 0.016;
-        sprite.position.z += v.y * 0.016;
-        sprite.position.y += Math.sin(time * 0.18 + i * 1.7) * 0.0009;
-      });
-    },
-    dispose: () => {
-      sprites.forEach((sprite) => {
-        scene.remove(sprite);
-        sprite.material.dispose();
-      });
-      texture.dispose();
-    },
-  };
-}
 function createScalePerson(scene: THREE.Scene, x: number, z: number) {
   // 1.72 m reference figure beside the buildings, useful for judging drone scale.
   const person = new THREE.Group();
@@ -1121,7 +1032,7 @@ export function DroneRunView() {
     // warm sun glow as a subtle camera-facing atmospheric element rather than
     // replacing the HDRI with an opaque procedural sky dome.
     scene.background = new THREE.Color(0xb6cbd8);
-    scene.fog = new THREE.Fog(0xb6cbd8, 105, 225);
+    scene.fog = new THREE.Fog(0xc5d4dc, 72, 235);
     const sunDirection = new THREE.Vector3(-0.42, 0.14, -0.90).normalize();
     const sunGlow = new THREE.Mesh(
       new THREE.PlaneGeometry(34, 34),
@@ -1497,10 +1408,6 @@ export function DroneRunView() {
     const fogColor = new THREE.Color(0xc5d4dc);
     altitudeFog.color.copy(fogColor);
 
-    // Low-lying, world-anchored volumetric-style fog banks with slow internal
-    // density movement. They remain fixed in the campus as the drone flies.
-    const volumetricFog = createVolumetricFogBanks(scene);
-
     const drone = createDrone(scene);
     const checkpointMeshes = COURSE.map((item, index) => createCheckpoint(scene, item.position, index === 0 ? 0x36c7ff : 0xffc45c));
     checkpointMeshes.forEach((mesh, index) => { if (index !== 0) mesh.visible = false; });
@@ -1650,7 +1557,6 @@ export function DroneRunView() {
       // broad soft gradients remain visible from chase and overview views.
       shaftMaterial.uniforms.time.value = now * 0.001;
       shaftMeshes.forEach((shaft) => shaft.quaternion.copy(camera.quaternion));
-      volumetricFog.update(now * 0.001);
       sunGlow.position.copy(camera.position).addScaledVector(sunDirection, 210);
       sunGlow.quaternion.copy(camera.quaternion);
       speedStreakPass.uniforms["speed"].value = THREE.MathUtils.clamp(state.velocity.length() / 22, 0, 1);
@@ -1660,8 +1566,8 @@ export function DroneRunView() {
       // the scene, not attached to the drone, and softly veils distant campus
       // geometry while leaving nearby objects readable.
       const highAltitude = THREE.MathUtils.smoothstep(state.position.y, 18, 40);
-      altitudeFog.near = THREE.MathUtils.lerp(135, 52, highAltitude);
-      altitudeFog.far = THREE.MathUtils.lerp(255, 150, highAltitude);
+      altitudeFog.near = THREE.MathUtils.lerp(72, 48, highAltitude);
+      altitudeFog.far = THREE.MathUtils.lerp(235, 165, highAltitude);
       drone.rotation.order = "YXZ";
       drone.rotation.y = -state.yaw;
       drone.rotation.x = THREE.MathUtils.damp(drone.rotation.x, -pitchInput * 0.28, 7, dt);
@@ -1748,7 +1654,6 @@ export function DroneRunView() {
       });
       shaftMeshes.forEach((shaft) => shaft.geometry.dispose());
       shaftMaterial.dispose();
-      volumetricFog.dispose();
       sunGlow.geometry.dispose();
       (sunGlow.material as THREE.Material).dispose();
       composer.dispose();
