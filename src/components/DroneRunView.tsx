@@ -4,6 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { AfterimagePass } from "three/addons/postprocessing/AfterimagePass.js";
+import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { Camera, RotateCcw, Play, Pause, Timer, Gauge } from "lucide-react";
 
 type Stick = { x: number; y: number };
@@ -1116,10 +1121,57 @@ export function DroneRunView() {
     window.addEventListener("unhandledrejection", reportUnhandledRejection);
 
     const scene = new THREE.Scene();
-    // The outdoor HDRI becomes the visible sky once loaded. Keep a matching
-    // daylight-blue fallback so the scene never flashes black while it loads.
+    // Atmospheric scattering dome: a compact Rayleigh/Mie approximation gives
+    // the horizon a natural daylight glow while the HDRI remains available
+    // for PBR reflections. It is camera-centred and rendered behind campus.
     scene.background = new THREE.Color(0xb6cbd8);
     scene.fog = new THREE.Fog(0xb6cbd8, 135, 255);
+    const atmosphere = new THREE.Mesh(
+      new THREE.SphereGeometry(480, 40, 24),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        depthTest: false,
+        toneMapped: false,
+        uniforms: {
+          sunDirection: { value: new THREE.Vector3(-0.42, 0.72, 0.34).normalize() },
+          skyTop: { value: new THREE.Color(0x397eb5) },
+          horizon: { value: new THREE.Color(0xe2d9c4) },
+          sunColor: { value: new THREE.Color(0xffe3b5) },
+        },
+        vertexShader: `
+          varying vec3 vWorldDirection;
+          void main() {
+            vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+            vWorldDirection = normalize(worldPosition.xyz - cameraPosition);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vWorldDirection;
+          uniform vec3 sunDirection;
+          uniform vec3 skyTop;
+          uniform vec3 horizon;
+          uniform vec3 sunColor;
+          void main() {
+            vec3 ray = normalize(vWorldDirection);
+            float elevation = clamp(ray.y * 0.5 + 0.5, 0.0, 1.0);
+            float horizonBand = exp(-abs(ray.y) * 7.0);
+            float mu = max(dot(ray, normalize(sunDirection)), 0.0);
+            float rayleighPhase = 0.75 * (1.0 + mu * mu);
+            float miePhase = pow(max(1.0 - 0.92 * mu, 0.02), -1.35) * 0.012;
+            vec3 sky = mix(horizon, skyTop, smoothstep(0.02, 0.82, elevation));
+            sky += vec3(0.16, 0.24, 0.34) * rayleighPhase * (0.18 + horizonBand * 0.24);
+            sky += sunColor * miePhase * (0.35 + horizonBand);
+            float sunDisk = smoothstep(0.9992, 0.99985, mu);
+            sky += sunColor * sunDisk * 1.8;
+            gl_FragColor = vec4(sky, 1.0);
+          }
+        `,
+      }),
+    );
+    atmosphere.renderOrder = -1000;
+    scene.add(atmosphere);
 
     const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 280);
     camera.position.set(-4, 15, 66);
@@ -1175,6 +1227,43 @@ export function DroneRunView() {
     renderer.domElement.style.height = "100%";
     renderer.domElement.style.touchAction = "none";
     container.appendChild(renderer.domElement);
+
+    // Mobile-conscious post stack: restrained temporal afterimage blur,
+    // cinematic colour correction, then the final tone/output transform.
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const motionBlurPass = new AfterimagePass();
+    motionBlurPass.uniforms["damp"].value = 0.84;
+    composer.addPass(motionBlurPass);
+    const colourGradePass = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, contrast: { value: 1.055 }, saturation: { value: 1.075 }, warmth: { value: 0.018 }, vignette: { value: 0.16 } },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+      `,
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform float contrast;
+        uniform float saturation;
+        uniform float warmth;
+        uniform float vignette;
+        varying vec2 vUv;
+        void main() {
+          vec4 source = texture2D(tDiffuse, vUv);
+          vec3 colour = (source.rgb - 0.5) * contrast + 0.5;
+          float luminance = dot(colour, vec3(0.2126, 0.7152, 0.0722));
+          colour = mix(vec3(luminance), colour, saturation);
+          colour.r += warmth * (0.55 + luminance * 0.45);
+          colour.b -= warmth * (0.35 + luminance * 0.25);
+          vec2 centred = (vUv - 0.5) * vec2(1.0, 0.88);
+          float edge = smoothstep(0.92, 0.22, dot(centred, centred) * 1.55);
+          colour *= 1.0 - vignette * (1.0 - edge);
+          gl_FragColor = vec4(max(colour, 0.0), source.a);
+        }
+      `,
+    });
+    composer.addPass(colourGradePass);
+    composer.addPass(new OutputPass());
 
     scene.add(new THREE.HemisphereLight(0xe4f4ff, 0x59694c, 1.35));
     // A stronger, warm directional key light makes the campus geometry and
@@ -1419,6 +1508,7 @@ export function DroneRunView() {
       camera.updateProjectionMatrix();
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.35));
       renderer.setSize(width, height, false);
+      composer.setSize(width, height);
     };
     const resizeObserver = new ResizeObserver(resize);
     resizeObserver.observe(container);
@@ -1544,6 +1634,9 @@ export function DroneRunView() {
       shaftMaterial.uniforms.time.value = now * 0.001;
       shaftMeshes.forEach((shaft) => shaft.quaternion.copy(camera.quaternion));
       volumetricFog.update(now * 0.001);
+      atmosphere.position.copy(camera.position);
+      const blurStrength = THREE.MathUtils.clamp(0.84 + state.velocity.length() * 0.0018, 0.84, 0.9);
+      motionBlurPass.uniforms["damp"].value = blurStrength;
 
       // Blend in real distance fog as the drone climbs. The fog is part of
       // the scene, not attached to the drone, and softly veils distant campus
@@ -1583,7 +1676,7 @@ export function DroneRunView() {
           setElapsed(Math.floor(state.elapsed));
         }
       }
-      renderer.render(scene, camera);
+      composer.render();
       if (now - debugAt > 1000) {
         debugAt = now;
         const gl = renderer.getContext();
@@ -1638,6 +1731,9 @@ export function DroneRunView() {
       shaftMeshes.forEach((shaft) => shaft.geometry.dispose());
       shaftMaterial.dispose();
       volumetricFog.dispose();
+      atmosphere.geometry.dispose();
+      (atmosphere.material as THREE.Material).dispose();
+      composer.dispose();
       hdriEnvironment?.dispose();
       hdriBackground?.dispose();
       fallbackEnvironment.dispose();
