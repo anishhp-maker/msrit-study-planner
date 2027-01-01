@@ -137,48 +137,109 @@ function useCampusTexture(mat: THREE.MeshStandardMaterial, kind: string, rx: num
  * without making the architecture look noisy at the drone's flight distance.
  */
 function createPbrMicroMaps() {
+  const size = 256;
   const canvas = document.createElement("canvas");
-  canvas.width = 128;
-  canvas.height = 128;
+  canvas.width = canvas.height = size;
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  const image = ctx.createImageData(128, 128);
-  let seed = 0x51f15e;
-  for (let i = 0; i < image.data.length; i += 4) {
+
+  // Deterministic, tileable height field: broad mineral mottling plus fine grain.
+  const height = new Float32Array(size * size);
+  let seed = 0x6d2b79f5;
+  const random = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
-    const grain = 184 + (seed / 4294967296) * 62;
-    image.data[i] = grain;
-    image.data[i + 1] = grain;
-    image.data[i + 2] = grain;
-    image.data[i + 3] = 255;
+    return seed / 4294967296;
+  };
+  const noise = new Float32Array(size * size);
+  for (let i = 0; i < noise.length; i++) noise[i] = random() - 0.5;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x;
+      const broad = Math.sin((x / size) * Math.PI * 12) * Math.sin((y / size) * Math.PI * 10);
+      const mid = Math.sin((x / size) * Math.PI * 34 + 0.7) * Math.cos((y / size) * Math.PI * 29);
+      height[i] = broad * 0.11 + mid * 0.045 + noise[i] * 0.10;
+    }
   }
-  ctx.putImageData(image, 0, 0);
-  const roughnessMap = new THREE.CanvasTexture(canvas);
-  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
-  roughnessMap.repeat.set(3, 3);
+
+  const roughnessPixels = ctx.createImageData(size, size);
+  const normalPixels = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const i = y * size + x;
+      const left = y * size + ((x + size - 1) % size);
+      const right = y * size + ((x + 1) % size);
+      const up = ((y + size - 1) % size) * size + x;
+      const down = ((y + 1) % size) * size + x;
+      const dx = (height[right] - height[left]) * 3.2;
+      const dy = (height[down] - height[up]) * 3.2;
+      let nx = -dx, ny = -dy, nz = 1;
+      const invLength = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+      nx *= invLength; ny *= invLength; nz *= invLength;
+      const p = i * 4;
+      normalPixels.data[p] = Math.round((nx * 0.5 + 0.5) * 255);
+      normalPixels.data[p + 1] = Math.round((ny * 0.5 + 0.5) * 255);
+      normalPixels.data[p + 2] = Math.round((nz * 0.5 + 0.5) * 255);
+      normalPixels.data[p + 3] = 255;
+      const rough = 190 + Math.round((noise[i] + 0.5) * 36) + Math.round(Math.abs(height[i]) * 40);
+      roughnessPixels.data[p] = rough;
+      roughnessPixels.data[p + 1] = rough;
+      roughnessPixels.data[p + 2] = rough;
+      roughnessPixels.data[p + 3] = 255;
+    }
+  }
+
+  const roughCanvas = document.createElement("canvas");
+  roughCanvas.width = roughCanvas.height = size;
+  const roughCtx = roughCanvas.getContext("2d");
+  if (!roughCtx) return null;
+  roughCtx.putImageData(roughnessPixels, 0, 0);
+  const normalCanvas = document.createElement("canvas");
+  normalCanvas.width = normalCanvas.height = size;
+  const normalCtx = normalCanvas.getContext("2d");
+  if (!normalCtx) return null;
+  normalCtx.putImageData(normalPixels, 0, 0);
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
   roughnessMap.colorSpace = THREE.NoColorSpace;
-  roughnessMap.anisotropy = 4;
-  const bumpMap = roughnessMap.clone();
-  bumpMap.needsUpdate = true;
-  return { roughnessMap, bumpMap };
+  const normalMap = new THREE.CanvasTexture(normalCanvas);
+  normalMap.colorSpace = THREE.NoColorSpace;
+  for (const texture of [roughnessMap, normalMap]) {
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(3, 3);
+    texture.anisotropy = 4;
+    texture.generateMipmaps = true;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.needsUpdate = true;
+  }
+  return { roughnessMap, normalMap };
 }
 
 function applyPbrSurfacePass(scene: THREE.Scene) {
   const maps = createPbrMicroMaps();
   scene.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
-    // Enable both sides of shadowing across the campus, including meshes
-    // created by helper functions that do not set these flags themselves.
     object.castShadow = true;
     object.receiveShadow = true;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     materials.forEach((material) => {
       if (!(material instanceof THREE.MeshStandardMaterial)) return;
-      material.envMapIntensity = material.metalness > 0.45 ? 1.15 : 0.78;
-      if (maps && material.roughness > 0.16 && material.metalness < 0.82) {
+      const isGlass = material.roughness < 0.42;
+      const isMetal = material.metalness > 0.48;
+      material.envMapIntensity = isGlass ? 1.35 : isMetal ? 1.05 : 0.82;
+      if (maps && !isGlass && !isMetal && material.roughness > 0.5) {
         material.roughnessMap ??= maps.roughnessMap;
-        material.bumpMap ??= maps.bumpMap;
-        material.bumpScale = material.roughness > 0.7 ? 0.022 : 0.009;
+        material.normalMap ??= maps.normalMap;
+        // Subtle tangent-space detail; keep it restrained to avoid a bumpy,
+        // plastic appearance on large architectural surfaces.
+        material.normalScale.set(0.24, 0.24);
+      }
+      if (isGlass) {
+        material.roughness = Math.max(0.18, material.roughness);
+        material.metalness = Math.min(material.metalness, 0.32);
+      } else if (!isMetal) {
+        material.roughness = THREE.MathUtils.clamp(material.roughness, 0.68, 0.96);
+        material.metalness = Math.min(material.metalness, 0.12);
       }
       material.needsUpdate = true;
     });
