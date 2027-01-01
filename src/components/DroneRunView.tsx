@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Camera, RotateCcw, Play, Pause, Timer, Gauge } from "lucide-react";
 
 type Stick = { x: number; y: number };
@@ -127,6 +128,57 @@ function campusTexture(kind: string, rx: number, ry: number) {
   const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(rx,ry); map.anisotropy=4; return map;
 }
 function useCampusTexture(mat: THREE.MeshStandardMaterial, kind: string, rx: number, ry: number) { const map = campusTexture(kind,rx,ry); if(map){mat.map=map;mat.color.set(0xffffff);mat.needsUpdate=true;} }
+
+
+/**
+ * Adds subtle, tileable micro-surface variation to the campus materials.
+ * The textures are deliberately low-contrast so they enrich highlights
+ * without making the architecture look noisy at the drone's flight distance.
+ */
+function createPbrMicroMaps() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  const image = ctx.createImageData(128, 128);
+  let seed = 0x51f15e;
+  for (let i = 0; i < image.data.length; i += 4) {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    const grain = 184 + (seed / 4294967296) * 62;
+    image.data[i] = grain;
+    image.data[i + 1] = grain;
+    image.data[i + 2] = grain;
+    image.data[i + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+  const roughnessMap = new THREE.CanvasTexture(canvas);
+  roughnessMap.wrapS = roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(3, 3);
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+  roughnessMap.anisotropy = 4;
+  const bumpMap = roughnessMap.clone();
+  bumpMap.needsUpdate = true;
+  return { roughnessMap, bumpMap };
+}
+
+function applyPbrSurfacePass(scene: THREE.Scene) {
+  const maps = createPbrMicroMaps();
+  scene.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const materials = Array.isArray(object.material) ? object.material : [object.material];
+    materials.forEach((material) => {
+      if (!(material instanceof THREE.MeshStandardMaterial)) return;
+      material.envMapIntensity = material.metalness > 0.45 ? 1.15 : 0.78;
+      if (maps && material.roughness > 0.16 && material.metalness < 0.82) {
+        material.roughnessMap ??= maps.roughnessMap;
+        material.bumpMap ??= maps.bumpMap;
+        material.bumpScale = material.roughness > 0.7 ? 0.022 : 0.009;
+      }
+      material.needsUpdate = true;
+    });
+  });
+}
 
 function createScalePerson(scene: THREE.Scene, x: number, z: number) {
   // 1.72 m reference figure beside the buildings, useful for judging drone scale.
@@ -746,7 +798,18 @@ export function DroneRunView() {
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.0;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    // PMREM-filtered image-based lighting gives metal, glass and coated
+    // surfaces physically based reflections without loading a large HDR file.
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnvironment = new RoomEnvironment();
+    scene.environment = pmrem.fromScene(roomEnvironment, 0.04).texture;
+    scene.environmentIntensity = 0.78;
+    roomEnvironment.dispose();
+    pmrem.dispose();
     renderer.domElement.style.display = "block";
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
@@ -756,6 +819,14 @@ export function DroneRunView() {
     scene.add(new THREE.HemisphereLight(0xe4f4ff, 0x59694c, 2.0));
     const sun = new THREE.DirectionalLight(0xfff0d8, 2.2);
     sun.position.set(-45, 80, 35);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.camera.left = -125;
+    sun.shadow.camera.right = 125;
+    sun.shadow.camera.top = 125;
+    sun.shadow.camera.bottom = -125;
+    sun.shadow.bias = -0.00018;
+    sun.shadow.normalBias = 0.025;
     scene.add(sun);
 
     const groundMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
@@ -867,6 +938,10 @@ export function DroneRunView() {
       if (Math.abs(x) < 31 && Math.abs(z) < 45) continue;
       createTree(scene, x, z, 0.75 + (i % 4) * 0.13, trunk, leaves);
     }
+
+    // Run once after campus construction so all existing and future façade
+    // materials share the same physically based lighting response.
+    applyPbrSurfacePass(scene);
 
     const drone = createDrone(scene);
     const checkpointMeshes = COURSE.map((item, index) => createCheckpoint(scene, item.position, index === 0 ? 0x36c7ff : 0xffc45c));
