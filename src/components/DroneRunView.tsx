@@ -338,6 +338,104 @@ function applyPbrSurfacePass(scene: THREE.Scene) {
   });
 }
 
+
+/**
+ * Broad, stationary atmospheric fog banks. These are overlapping world-space
+ * ellipsoids with animated 3D noise, not camera-facing sprites or drone-following
+ * particles. The existing distance fog continues to handle far-field haze.
+ */
+function createVolumetricFogBanks(scene: THREE.Scene) {
+  const geometry = new THREE.SphereGeometry(1, 28, 18);
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uColor: { value: new THREE.Color(0xdce6e9) },
+    },
+    vertexShader: `
+      varying vec3 vWorldPosition;
+      varying vec3 vLocalPosition;
+      void main() {
+        vLocalPosition = position;
+        vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+        vWorldPosition = worldPosition.xyz;
+        gl_Position = projectionMatrix * viewMatrix * worldPosition;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uColor;
+      varying vec3 vWorldPosition;
+      varying vec3 vLocalPosition;
+
+      float hash31(vec3 p) {
+        p = fract(p * 0.1031);
+        p += dot(p, p.yzx + 33.33);
+        return fract((p.x + p.y) * p.z);
+      }
+      float noise3(vec3 p) {
+        vec3 i = floor(p);
+        vec3 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float n000 = hash31(i + vec3(0.0,0.0,0.0));
+        float n100 = hash31(i + vec3(1.0,0.0,0.0));
+        float n010 = hash31(i + vec3(0.0,1.0,0.0));
+        float n110 = hash31(i + vec3(1.0,1.0,0.0));
+        float n001 = hash31(i + vec3(0.0,0.0,1.0));
+        float n101 = hash31(i + vec3(1.0,0.0,1.0));
+        float n011 = hash31(i + vec3(0.0,1.0,1.0));
+        float n111 = hash31(i + vec3(1.0,1.0,1.0));
+        return mix(
+          mix(mix(n000,n100,f.x),mix(n010,n110,f.x),f.y),
+          mix(mix(n001,n101,f.x),mix(n011,n111,f.x),f.y), f.z
+        );
+      }
+      void main() {
+        vec3 drift = vec3(uTime * 0.012, uTime * 0.002, -uTime * 0.009);
+        vec3 p = vWorldPosition * vec3(0.034, 0.055, 0.034) + drift;
+        float broad = noise3(p);
+        float detail = noise3(p * 2.7 + vec3(7.1, 2.4, 4.8));
+        float cloud = broad * 0.72 + detail * 0.28;
+        float verticalFade = 1.0 - smoothstep(0.48, 1.0, abs(vLocalPosition.y));
+        float edgeFade = 1.0 - smoothstep(0.72, 1.0, length(vLocalPosition.xz));
+        float density = smoothstep(0.36, 0.76, cloud) * verticalFade * edgeFade;
+        float alpha = density * 0.22;
+        if (alpha < 0.008) discard;
+        gl_FragColor = vec4(uColor, alpha);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    depthTest: true,
+    side: THREE.DoubleSide,
+    blending: THREE.NormalBlending,
+    toneMapped: true,
+  });
+
+  const banks: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number }> = [
+    { x: -35, y: 4.2, z: 5, sx: 54, sy: 10, sz: 34 },
+    { x: 38, y: 5.0, z: 48, sx: 48, sy: 9, sz: 32 },
+    { x: -55, y: 3.5, z: 78, sx: 38, sy: 8, sz: 30 },
+    { x: 55, y: 6.0, z: -35, sx: 42, sy: 9, sz: 28 },
+    { x: 0, y: 8.5, z: 92, sx: 66, sy: 12, sz: 26 },
+  ];
+  const meshes = banks.map((bank) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(bank.x, bank.y, bank.z);
+    mesh.scale.set(bank.sx, bank.sy, bank.sz);
+    mesh.renderOrder = 2;
+    mesh.frustumCulled = true;
+    scene.add(mesh);
+    return mesh;
+  });
+
+  return {
+    update: (time: number) => { material.uniforms.uTime.value = time; },
+    dispose: () => { geometry.dispose(); material.dispose(); },
+  };
+}
+
 function createScalePerson(scene: THREE.Scene, x: number, z: number) {
   // 1.72 m reference figure beside the buildings, useful for judging drone scale.
   const person = new THREE.Group();
@@ -1277,6 +1375,10 @@ export function DroneRunView() {
     const fogColor = new THREE.Color(0xc5d4dc);
     altitudeFog.color.copy(fogColor);
 
+    // Low-lying, world-anchored volumetric-style fog banks with slow internal
+    // density movement. They remain fixed in the campus as the drone flies.
+    const volumetricFog = createVolumetricFogBanks(scene);
+
     const drone = createDrone(scene);
     const checkpointMeshes = COURSE.map((item, index) => createCheckpoint(scene, item.position, index === 0 ? 0x36c7ff : 0xffc45c));
     checkpointMeshes.forEach((mesh, index) => { if (index !== 0) mesh.visible = false; });
@@ -1424,6 +1526,7 @@ export function DroneRunView() {
       // broad soft gradients remain visible from chase and overview views.
       shaftMaterial.uniforms.time.value = now * 0.001;
       shaftMeshes.forEach((shaft) => shaft.quaternion.copy(camera.quaternion));
+      volumetricFog.update(now * 0.001);
 
       // Blend in real distance fog as the drone climbs. The fog is part of
       // the scene, not attached to the drone, and softly veils distant campus
@@ -1493,6 +1596,7 @@ export function DroneRunView() {
       });
       shaftMeshes.forEach((shaft) => shaft.geometry.dispose());
       shaftMaterial.dispose();
+      volumetricFog.dispose();
       hdriEnvironment?.dispose();
       hdriBackground?.dispose();
       fallbackEnvironment.dispose();
