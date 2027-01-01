@@ -875,34 +875,42 @@ export function DroneRunView() {
     sun.shadow.camera.updateProjectionMatrix();
     scene.add(sun);
 
-    // Stylized volumetric sun shafts: translucent tapered light volumes sit
-    // in world space along the sunlight direction (not attached to the drone).
-    // A radial shader gives each shaft a soft centre and feathered edges.
+    // Camera-facing, soft-edged light cards create broad atmospheric shafts.
+    // Unlike hollow cones, each card shades its full surface with a radial
+    // Gaussian falloff and feathered ends, so the beam reads as diffuse light.
     const shaftGroup = new THREE.Group();
     const shaftMaterial = new THREE.ShaderMaterial({
       uniforms: {
-        shaftColor: { value: new THREE.Color(0xffe6b5) },
-        shaftOpacity: { value: 0.085 },
+        shaftColor: { value: new THREE.Color(0xffe7bd) },
+        shaftOpacity: { value: 0.22 },
+        time: { value: 0 },
       },
       vertexShader: `
-        varying vec3 vLocal;
+        varying vec2 vUv;
+        varying float vDepth;
         void main() {
-          vLocal = position;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          vUv = uv;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          vDepth = -mv.z;
+          gl_Position = projectionMatrix * mv;
         }
       `,
       fragmentShader: `
         uniform vec3 shaftColor;
         uniform float shaftOpacity;
-        varying vec3 vLocal;
+        uniform float time;
+        varying vec2 vUv;
+        varying float vDepth;
         void main() {
-          float along = clamp((45.0 - vLocal.y) / 90.0, 0.0, 1.0);
-          float radiusAtHeight = 15.0 * along;
-          float radial = length(vLocal.xz) / max(radiusAtHeight, 0.001);
-          float core = 1.0 - smoothstep(0.12, 1.0, radial);
-          float endFade = smoothstep(0.0, 0.12, along) * (1.0 - smoothstep(0.82, 1.0, along));
-          float alpha = core * endFade * shaftOpacity;
-          if (alpha < 0.002) discard;
+          float x = (vUv.x - 0.5) * 2.0;
+          float sideFalloff = exp(-x * x * 3.2);
+          float edgeFade = smoothstep(0.0, 0.18, vUv.y)
+                         * (1.0 - smoothstep(0.78, 1.0, vUv.y));
+          float softVariation = 0.92 + 0.08 * sin(vUv.y * 17.0 + time * 0.12);
+          float distanceFade = 1.0 - smoothstep(95.0, 190.0, vDepth);
+          float alpha = sideFalloff * edgeFade * softVariation
+                      * distanceFade * shaftOpacity;
+          if (alpha < 0.003) discard;
           gl_FragColor = vec4(shaftColor, alpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -913,17 +921,22 @@ export function DroneRunView() {
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
     });
-    const shaftDirection = sun.position.clone().negate().normalize();
-    const shaftOffsets = [[-12, 0, -8], [9, 0, 5], [24, 0, -16]] as const;
-    shaftOffsets.forEach(([x, y, z], index) => {
+    const shaftSpecs = [
+      { x: -26, y: 31, z: 8, width: 24, height: 105 },
+      { x: 4, y: 34, z: -18, width: 19, height: 112 },
+      { x: 31, y: 29, z: 22, width: 27, height: 98 },
+      { x: -48, y: 26, z: -35, width: 17, height: 88 },
+    ];
+    const shaftMeshes: THREE.Mesh[] = [];
+    shaftSpecs.forEach((spec) => {
       const shaft = new THREE.Mesh(
-        new THREE.ConeGeometry(index === 0 ? 15 : 11, 90, 32, 1, true),
+        new THREE.PlaneGeometry(spec.width, spec.height),
         shaftMaterial,
       );
-      shaft.position.set(x, 30 + y, z);
-      shaft.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), shaftDirection);
+      shaft.position.set(spec.x, spec.y, spec.z);
       shaft.renderOrder = 2;
       shaftGroup.add(shaft);
+      shaftMeshes.push(shaft);
     });
     scene.add(shaftGroup);
 
@@ -1191,6 +1204,11 @@ export function DroneRunView() {
       previousPosition.copy(state.position);
       drone.position.copy(state.position);
 
+      // Keep the translucent light cards facing the active camera so their
+      // broad soft gradients remain visible from chase and overview views.
+      shaftMaterial.uniforms.time.value = now * 0.001;
+      shaftMeshes.forEach((shaft) => shaft.quaternion.copy(camera.quaternion));
+
       // Blend in real distance fog as the drone climbs. The fog is part of
       // the scene, not attached to the drone, and softly veils distant campus
       // geometry while leaving nearby objects readable.
@@ -1257,9 +1275,7 @@ export function DroneRunView() {
           });
         }
       });
-      shaftGroup.traverse((object) => {
-        if (object instanceof THREE.Mesh) object.geometry.dispose();
-      });
+      shaftMeshes.forEach((shaft) => shaft.geometry.dispose());
       shaftMaterial.dispose();
       hdriEnvironment?.dispose();
       hdriBackground?.dispose();
