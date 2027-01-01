@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { Camera, RotateCcw, Play, Pause, Timer, Gauge } from "lucide-react";
 
 type Stick = { x: number; y: number };
@@ -806,14 +807,38 @@ export function DroneRunView() {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
-    // PMREM-filtered image-based lighting gives metal, glass and coated
-    // surfaces physically based reflections without loading a large HDR file.
+    // Start with a lightweight procedural environment so the scene is lit
+    // immediately, then replace it with a real outdoor HDRI when it loads.
     const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
     const roomEnvironment = new RoomEnvironment();
-    scene.environment = pmrem.fromScene(roomEnvironment, 0.04).texture;
-    scene.environmentIntensity = 0.78;
+    const fallbackEnvironment = pmrem.fromScene(roomEnvironment, 0.04);
+    scene.environment = fallbackEnvironment.texture;
+    scene.environmentIntensity = 0.82;
     roomEnvironment.dispose();
-    pmrem.dispose();
+
+    let hdriEnvironment: THREE.WebGLRenderTarget | null = null;
+    const hdriLoader = new RGBELoader();
+    hdriLoader.setDataType(THREE.HalfFloatType);
+    hdriLoader.load(
+      "https://threejs.org/examples/textures/equirectangular/royal_esplanade_1k.hdr",
+      (hdrTexture) => {
+        if (disposed) {
+          hdrTexture.dispose();
+          return;
+        }
+        hdrTexture.mapping = THREE.EquirectangularReflectionMapping;
+        hdriEnvironment = pmrem.fromEquirectangular(hdrTexture);
+        hdrTexture.dispose();
+        scene.environment = hdriEnvironment.texture;
+        scene.environmentIntensity = 0.72;
+        fallbackEnvironment.dispose();
+      },
+      undefined,
+      (error) => {
+        console.warn("Outdoor HDRI could not be loaded; using procedural environment lighting.", error);
+      },
+    );
     renderer.domElement.style.display = "block";
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
@@ -1156,6 +1181,9 @@ export function DroneRunView() {
           });
         }
       });
+      hdriEnvironment?.dispose();
+      fallbackEnvironment.dispose();
+      pmrem.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     };
