@@ -349,61 +349,72 @@ function applyPbrSurfacePass(scene: THREE.Scene) {
  * particles. The existing distance fog continues to handle far-field haze.
  */
 function createVolumetricFogBanks(scene: THREE.Scene) {
-  const geometry = new THREE.SphereGeometry(1, 28, 18);
+  // A world-space point cloud of soft billboards: no enclosing sphere meshes,
+  // no hard circular outlines, and no particles parented to the drone.
+  const count = 1150;
+  const positions = new Float32Array(count * 3);
+  const sizes = new Float32Array(count);
+  const phases = new Float32Array(count);
+  const opacities = new Float32Array(count);
+  let seed = 0x4f1bbcdc;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = (random() - 0.5) * 190;
+    positions[i * 3 + 1] = 2.2 + random() * 8.5;
+    positions[i * 3 + 2] = (random() - 0.38) * 205;
+    sizes[i] = 2.8 + random() * 5.2;
+    phases[i] = random() * Math.PI * 2;
+    opacities[i] = 0.10 + random() * 0.12;
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
+  geometry.setAttribute("aPhase", new THREE.BufferAttribute(phases, 1));
+  geometry.setAttribute("aOpacity", new THREE.BufferAttribute(opacities, 1));
+  geometry.computeBoundingSphere();
+
   const material = new THREE.ShaderMaterial({
-    uniforms: {
-      uTime: { value: 0 },
-      uColor: { value: new THREE.Color(0xe3e8e8) },
-    },
+    uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(0xe4e9e8) } },
     vertexShader: `
-      varying vec3 vWorldPosition;
-      varying vec3 vLocalPosition;
+      attribute float aSize;
+      attribute float aPhase;
+      attribute float aOpacity;
+      uniform float uTime;
+      varying float vOpacity;
+      varying float vPhase;
       void main() {
-        vLocalPosition = position;
-        vec4 worldPosition = modelMatrix * vec4(position, 1.0);
-        vWorldPosition = worldPosition.xyz;
-        gl_Position = projectionMatrix * viewMatrix * worldPosition;
+        vec3 p = position;
+        p.x += sin(uTime * 0.12 + aPhase) * 1.8 + uTime * 0.10;
+        p.z += cos(uTime * 0.09 + aPhase * 1.7) * 1.4 - uTime * 0.07;
+        p.y += sin(uTime * 0.16 + aPhase) * 0.32;
+        vec4 mvPosition = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        gl_PointSize = clamp(aSize * (185.0 / max(2.0, -mvPosition.z)), 2.0, 54.0);
+        vOpacity = aOpacity;
+        vPhase = aPhase;
       }
     `,
     fragmentShader: `
-      uniform float uTime;
       uniform vec3 uColor;
-      varying vec3 vWorldPosition;
-      varying vec3 vLocalPosition;
-
-      float hash31(vec3 p) {
-        p = fract(p * 0.1031);
-        p += dot(p, p.yzx + 33.33);
-        return fract((p.x + p.y) * p.z);
-      }
-      float noise3(vec3 p) {
-        vec3 i = floor(p);
-        vec3 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        float n000 = hash31(i + vec3(0.0,0.0,0.0));
-        float n100 = hash31(i + vec3(1.0,0.0,0.0));
-        float n010 = hash31(i + vec3(0.0,1.0,0.0));
-        float n110 = hash31(i + vec3(1.0,1.0,0.0));
-        float n001 = hash31(i + vec3(0.0,0.0,1.0));
-        float n101 = hash31(i + vec3(1.0,0.0,1.0));
-        float n011 = hash31(i + vec3(0.0,1.0,1.0));
-        float n111 = hash31(i + vec3(1.0,1.0,1.0));
-        return mix(
-          mix(mix(n000,n100,f.x),mix(n010,n110,f.x),f.y),
-          mix(mix(n001,n101,f.x),mix(n011,n111,f.x),f.y), f.z
-        );
+      uniform float uTime;
+      varying float vOpacity;
+      varying float vPhase;
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
       }
       void main() {
-        vec3 drift = vec3(uTime * 0.012, uTime * 0.002, -uTime * 0.009);
-        vec3 p = vWorldPosition * vec3(0.034, 0.055, 0.034) + drift;
-        float broad = noise3(p);
-        float detail = noise3(p * 2.7 + vec3(7.1, 2.4, 4.8));
-        float cloud = broad * 0.72 + detail * 0.28;
-        float verticalFade = 1.0 - smoothstep(0.48, 1.0, abs(vLocalPosition.y));
-        float edgeFade = 1.0 - smoothstep(0.72, 1.0, length(vLocalPosition.xz));
-        float density = smoothstep(0.34, 0.68, cloud) * verticalFade * edgeFade;
-        float alpha = density * 0.48;
-        if (alpha < 0.012) discard;
+        vec2 p = gl_PointCoord - 0.5;
+        float r = length(p) * 2.0;
+        if (r > 1.0) discard;
+        float grain = hash(floor(gl_PointCoord * 13.0 + vPhase));
+        float wisps = 0.78 + 0.22 * sin(vPhase + uTime * 0.22 + gl_PointCoord.y * 8.0);
+        float softDisc = exp(-r * r * 4.2) * smoothstep(1.0, 0.12, r);
+        float alpha = softDisc * vOpacity * wisps * (0.78 + grain * 0.22);
+        if (alpha < 0.006) discard;
         gl_FragColor = vec4(uColor, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -412,34 +423,20 @@ function createVolumetricFogBanks(scene: THREE.Scene) {
     transparent: true,
     depthWrite: false,
     depthTest: true,
-    side: THREE.DoubleSide,
     blending: THREE.NormalBlending,
     toneMapped: true,
   });
-
-  const banks: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number }> = [
-    { x: -28, y: 7.0, z: 8, sx: 66, sy: 15, sz: 48 },
-    { x: 38, y: 8.0, z: 48, sx: 60, sy: 14, sz: 44 },
-    { x: -55, y: 6.5, z: 78, sx: 48, sy: 12, sz: 38 },
-    { x: 55, y: 8.0, z: -35, sx: 52, sy: 13, sz: 36 },
-    { x: 0, y: 11.0, z: 92, sx: 76, sy: 16, sz: 38 },
-  ];
-  const meshes = banks.map((bank) => {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(bank.x, bank.y, bank.z);
-    mesh.scale.set(bank.sx, bank.sy, bank.sz);
-    mesh.renderOrder = 2;
-    mesh.frustumCulled = true;
-    scene.add(mesh);
-    return mesh;
-  });
+  const haze = new THREE.Points(geometry, material);
+  haze.name = "campus-atmospheric-particle-haze";
+  haze.frustumCulled = false;
+  haze.renderOrder = 2;
+  scene.add(haze);
 
   return {
     update: (time: number) => { material.uniforms.uTime.value = time; },
     dispose: () => { geometry.dispose(); material.dispose(); },
   };
 }
-
 function createScalePerson(scene: THREE.Scene, x: number, z: number) {
   // 1.72 m reference figure beside the buildings, useful for judging drone scale.
   const person = new THREE.Group();
