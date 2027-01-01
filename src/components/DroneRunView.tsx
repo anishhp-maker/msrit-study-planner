@@ -988,49 +988,12 @@ export function DroneRunView() {
     // materials share the same physically based lighting response.
     applyPbrSurfacePass(scene);
 
-    // High-altitude atmospheric particles: a lightweight cloud of soft,
-    // wind-drifted motes that fades in above the campus roofline.
-    const particleCount = 190;
-    const particlePositions = new Float32Array(particleCount * 3);
-    const particleDrift = new Float32Array(particleCount * 3);
-    for (let i = 0; i < particleCount; i += 1) {
-      const i3 = i * 3;
-      particlePositions[i3] = (Math.random() - 0.5) * 42;
-      particlePositions[i3 + 1] = (Math.random() - 0.5) * 16;
-      particlePositions[i3 + 2] = (Math.random() - 0.5) * 42;
-      particleDrift[i3] = (Math.random() - 0.5) * 0.34;
-      particleDrift[i3 + 1] = 0.025 + Math.random() * 0.11;
-      particleDrift[i3 + 2] = (Math.random() - 0.5) * 0.34;
-    }
-    const particleGeometry = new THREE.BufferGeometry();
-    particleGeometry.setAttribute("position", new THREE.BufferAttribute(particlePositions, 3));
-    const particleCanvas = document.createElement("canvas");
-    particleCanvas.width = 64;
-    particleCanvas.height = 64;
-    const particleContext = particleCanvas.getContext("2d");
-    if (particleContext) {
-      const glow = particleContext.createRadialGradient(32, 32, 1, 32, 32, 31);
-      glow.addColorStop(0, "rgba(255,255,255,0.9)");
-      glow.addColorStop(0.28, "rgba(230,246,255,0.42)");
-      glow.addColorStop(1, "rgba(220,242,255,0)");
-      particleContext.fillStyle = glow;
-      particleContext.fillRect(0, 0, 64, 64);
-    }
-    const particleTexture = new THREE.CanvasTexture(particleCanvas);
-    const particleMaterial = new THREE.PointsMaterial({
-      color: 0xeaf7ff,
-      size: 1.15,
-      map: particleTexture,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      sizeAttenuation: true,
-      blending: THREE.AdditiveBlending,
-    });
-    const altitudeParticles = new THREE.Points(particleGeometry, particleMaterial);
-    altitudeParticles.frustumCulled = false;
-    altitudeParticles.renderOrder = 2;
-    scene.add(altitudeParticles);
+    // High-altitude atmospheric haze: use Three.js scene fog rather than
+    // billboard particles, so distant buildings and terrain dissolve smoothly
+    // into the air instead of showing individual dots around the aircraft.
+    const altitudeFog = scene.fog as THREE.Fog;
+    const fogColor = new THREE.Color(0xc5d4dc);
+    altitudeFog.color.copy(fogColor);
 
     const drone = createDrone(scene);
     const checkpointMeshes = COURSE.map((item, index) => createCheckpoint(scene, item.position, index === 0 ? 0x36c7ff : 0xffc45c));
@@ -1175,29 +1138,12 @@ export function DroneRunView() {
       previousPosition.copy(state.position);
       drone.position.copy(state.position);
 
-      // Particles remain in a loose volume around the drone. Their density and
-      // visibility increase smoothly from 22 m, becoming most noticeable near
-      // the 42 m flight ceiling. Rebase them around the drone to avoid drift.
-      const highAltitude = THREE.MathUtils.smoothstep(state.position.y, 20, 38);
-      particleMaterial.opacity = highAltitude * 0.34;
-      particleMaterial.size = 0.85 + highAltitude * 0.65;
-      altitudeParticles.visible = highAltitude > 0.005;
-      altitudeParticles.position.copy(state.position);
-      const particleAttribute = particleGeometry.getAttribute("position") as THREE.BufferAttribute;
-      const particleArray = particleAttribute.array as Float32Array;
-      for (let i = 0; i < particleCount; i += 1) {
-        const i3 = i * 3;
-        particleArray[i3] += particleDrift[i3] * dt;
-        particleArray[i3 + 1] += particleDrift[i3 + 1] * dt;
-        particleArray[i3 + 2] += particleDrift[i3 + 2] * dt;
-        if (particleArray[i3] > 22) particleArray[i3] = -22;
-        if (particleArray[i3] < -22) particleArray[i3] = 22;
-        if (particleArray[i3 + 1] > 9) particleArray[i3 + 1] = -9;
-        if (particleArray[i3 + 1] < -9) particleArray[i3 + 1] = 9;
-        if (particleArray[i3 + 2] > 22) particleArray[i3 + 2] = -22;
-        if (particleArray[i3 + 2] < -22) particleArray[i3 + 2] = 22;
-      }
-      particleAttribute.needsUpdate = true;
+      // Blend in real distance fog as the drone climbs. The fog is part of
+      // the scene, not attached to the drone, and softly veils distant campus
+      // geometry while leaving nearby objects readable.
+      const highAltitude = THREE.MathUtils.smoothstep(state.position.y, 18, 40);
+      altitudeFog.near = THREE.MathUtils.lerp(135, 52, highAltitude);
+      altitudeFog.far = THREE.MathUtils.lerp(255, 150, highAltitude);
       drone.rotation.order = "YXZ";
       drone.rotation.y = -state.yaw;
       drone.rotation.x = THREE.MathUtils.damp(drone.rotation.x, -pitchInput * 0.28, 7, dt);
@@ -1260,9 +1206,6 @@ export function DroneRunView() {
       });
       hdriEnvironment?.dispose();
       hdriBackground?.dispose();
-      particleGeometry.dispose();
-      particleTexture.dispose();
-      particleMaterial.dispose();
       fallbackEnvironment.dispose();
       pmrem.dispose();
       renderer.dispose();
