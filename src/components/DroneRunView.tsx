@@ -353,7 +353,7 @@ function createVolumetricFogBanks(scene: THREE.Scene) {
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
-      uColor: { value: new THREE.Color(0xdce6e9) },
+      uColor: { value: new THREE.Color(0xe3e8e8) },
     },
     vertexShader: `
       varying vec3 vWorldPosition;
@@ -401,9 +401,9 @@ function createVolumetricFogBanks(scene: THREE.Scene) {
         float cloud = broad * 0.72 + detail * 0.28;
         float verticalFade = 1.0 - smoothstep(0.48, 1.0, abs(vLocalPosition.y));
         float edgeFade = 1.0 - smoothstep(0.72, 1.0, length(vLocalPosition.xz));
-        float density = smoothstep(0.36, 0.76, cloud) * verticalFade * edgeFade;
-        float alpha = density * 0.22;
-        if (alpha < 0.008) discard;
+        float density = smoothstep(0.34, 0.68, cloud) * verticalFade * edgeFade;
+        float alpha = density * 0.48;
+        if (alpha < 0.012) discard;
         gl_FragColor = vec4(uColor, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -418,11 +418,11 @@ function createVolumetricFogBanks(scene: THREE.Scene) {
   });
 
   const banks: Array<{ x: number; y: number; z: number; sx: number; sy: number; sz: number }> = [
-    { x: -35, y: 4.2, z: 5, sx: 54, sy: 10, sz: 34 },
-    { x: 38, y: 5.0, z: 48, sx: 48, sy: 9, sz: 32 },
-    { x: -55, y: 3.5, z: 78, sx: 38, sy: 8, sz: 30 },
-    { x: 55, y: 6.0, z: -35, sx: 42, sy: 9, sz: 28 },
-    { x: 0, y: 8.5, z: 92, sx: 66, sy: 12, sz: 26 },
+    { x: -28, y: 7.0, z: 8, sx: 66, sy: 15, sz: 48 },
+    { x: 38, y: 8.0, z: 48, sx: 60, sy: 14, sz: 44 },
+    { x: -55, y: 6.5, z: 78, sx: 48, sy: 12, sz: 38 },
+    { x: 55, y: 8.0, z: -35, sx: 52, sy: 13, sz: 36 },
+    { x: 0, y: 11.0, z: 92, sx: 76, sy: 16, sz: 38 },
   ];
   const meshes = banks.map((bank) => {
     const mesh = new THREE.Mesh(geometry, material);
@@ -1120,57 +1120,47 @@ export function DroneRunView() {
     window.addEventListener("unhandledrejection", reportUnhandledRejection);
 
     const scene = new THREE.Scene();
-    // Atmospheric scattering dome: a compact Rayleigh/Mie approximation gives
-    // the horizon a natural daylight glow while the HDRI remains available
-    // for PBR reflections. It is camera-centred and rendered behind campus.
+    // Keep the photographic HDRI as the actual sky background. Add a low,
+    // warm sun glow as a subtle camera-facing atmospheric element rather than
+    // replacing the HDRI with an opaque procedural sky dome.
     scene.background = new THREE.Color(0xb6cbd8);
-    scene.fog = new THREE.Fog(0xb6cbd8, 135, 255);
-    const atmosphere = new THREE.Mesh(
-      new THREE.SphereGeometry(480, 40, 24),
+    scene.fog = new THREE.Fog(0xb6cbd8, 105, 225);
+    const sunDirection = new THREE.Vector3(-0.42, 0.14, -0.90).normalize();
+    const sunGlow = new THREE.Mesh(
+      new THREE.PlaneGeometry(34, 34),
       new THREE.ShaderMaterial({
-        side: THREE.BackSide,
+        transparent: true,
         depthWrite: false,
         depthTest: false,
+        blending: THREE.AdditiveBlending,
         toneMapped: false,
         uniforms: {
-          sunDirection: { value: new THREE.Vector3(-0.42, 0.72, 0.34).normalize() },
-          skyTop: { value: new THREE.Color(0x397eb5) },
-          horizon: { value: new THREE.Color(0xe2d9c4) },
-          sunColor: { value: new THREE.Color(0xffe3b5) },
+          sunCore: { value: new THREE.Color(0xffd49a) },
+          sunHalo: { value: new THREE.Color(0xffa95e) },
         },
         vertexShader: `
-          varying vec3 vWorldDirection;
-          void main() {
-            vec4 worldPosition = modelMatrix * vec4(position, 1.0);
-            vWorldDirection = normalize(worldPosition.xyz - cameraPosition);
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-          }
+          varying vec2 vUv;
+          void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
         `,
         fragmentShader: `
-          varying vec3 vWorldDirection;
-          uniform vec3 sunDirection;
-          uniform vec3 skyTop;
-          uniform vec3 horizon;
-          uniform vec3 sunColor;
+          varying vec2 vUv;
+          uniform vec3 sunCore;
+          uniform vec3 sunHalo;
           void main() {
-            vec3 ray = normalize(vWorldDirection);
-            float elevation = clamp(ray.y * 0.5 + 0.5, 0.0, 1.0);
-            float horizonBand = exp(-abs(ray.y) * 7.0);
-            float mu = max(dot(ray, normalize(sunDirection)), 0.0);
-            float rayleighPhase = 0.75 * (1.0 + mu * mu);
-            float miePhase = pow(max(1.0 - 0.92 * mu, 0.02), -1.35) * 0.012;
-            vec3 sky = mix(horizon, skyTop, smoothstep(0.02, 0.82, elevation));
-            sky += vec3(0.16, 0.24, 0.34) * rayleighPhase * (0.18 + horizonBand * 0.24);
-            sky += sunColor * miePhase * (0.35 + horizonBand);
-            float sunDisk = smoothstep(0.9992, 0.99985, mu);
-            sky += sunColor * sunDisk * 1.8;
-            gl_FragColor = vec4(sky, 1.0);
+            vec2 p = (vUv - 0.5) * 2.0;
+            float r = length(p);
+            float halo = exp(-r * r * 5.5) * 0.34;
+            float corona = exp(-r * r * 23.0) * 0.48;
+            float disk = 1.0 - smoothstep(0.17, 0.23, r);
+            vec3 colour = sunHalo * halo + sunCore * (corona + disk * 0.75);
+            float alpha = clamp(halo + corona + disk * 0.75, 0.0, 0.92);
+            gl_FragColor = vec4(colour, alpha);
           }
         `,
       }),
     );
-    atmosphere.renderOrder = -1000;
-    scene.add(atmosphere);
+    sunGlow.renderOrder = -900;
+    scene.add(sunGlow);
 
     const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 280);
     camera.position.set(-4, 15, 66);
@@ -1664,7 +1654,8 @@ export function DroneRunView() {
       shaftMaterial.uniforms.time.value = now * 0.001;
       shaftMeshes.forEach((shaft) => shaft.quaternion.copy(camera.quaternion));
       volumetricFog.update(now * 0.001);
-      atmosphere.position.copy(camera.position);
+      sunGlow.position.copy(camera.position).addScaledVector(sunDirection, 210);
+      sunGlow.quaternion.copy(camera.quaternion);
       speedStreakPass.uniforms["speed"].value = THREE.MathUtils.clamp(state.velocity.length() / 22, 0, 1);
       speedStreakPass.uniforms["time"].value = now * 0.001;
 
@@ -1761,8 +1752,8 @@ export function DroneRunView() {
       shaftMeshes.forEach((shaft) => shaft.geometry.dispose());
       shaftMaterial.dispose();
       volumetricFog.dispose();
-      atmosphere.geometry.dispose();
-      (atmosphere.material as THREE.Material).dispose();
+      sunGlow.geometry.dispose();
+      (sunGlow.material as THREE.Material).dispose();
       composer.dispose();
       hdriEnvironment?.dispose();
       hdriBackground?.dispose();
