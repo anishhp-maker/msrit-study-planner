@@ -1395,6 +1395,16 @@ export function DroneRunView() {
     // density movement. They remain fixed in the campus as the drone flies.
     const volumetricFog = createVolumetricFogBanks(scene);
 
+    // Temporary unlit reference marker: isolates camera/compositing from PBR
+    // materials while diagnosing the blank viewport. Remove after verification.
+    const renderProbe = new THREE.Mesh(
+      new THREE.SphereGeometry(1.8, 16, 12),
+      new THREE.MeshBasicMaterial({ color: 0xff00ff, toneMapped: false }),
+    );
+    renderProbe.position.set(-20, 12, 49);
+    renderProbe.renderOrder = 20;
+    scene.add(renderProbe);
+
     const drone = createDrone(scene);
     const checkpointMeshes = COURSE.map((item, index) => createCheckpoint(scene, item.position, index === 0 ? 0x36c7ff : 0xffc45c));
     checkpointMeshes.forEach((mesh, index) => { if (index !== 0) mesh.visible = false; });
